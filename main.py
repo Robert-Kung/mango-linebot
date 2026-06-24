@@ -103,8 +103,6 @@ def _maybe_start_poller(app, settings, repo, line_client, sheets_sync):
         asyncio.create_task(loop())
 
 
-app = build_app() if __name__ != "__main__" else None
-
 if __name__ == "__main__":
     import uvicorn
 

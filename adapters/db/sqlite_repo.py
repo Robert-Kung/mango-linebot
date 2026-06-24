@@ -75,7 +75,22 @@ class SqliteRepository:
         self._conn.execute("PRAGMA journal_mode=WAL")
         self._conn.execute("PRAGMA foreign_keys=ON")
         self._conn.executescript(SCHEMA)
+        self._migrate()
         self._conn.commit()
+
+    def _migrate(self) -> None:
+        """補上既有 DB 缺少的欄位（CREATE TABLE IF NOT EXISTS 不會 ALTER 既有表）。"""
+        expected = {
+            "orders": {
+                "line_display_name": "TEXT NOT NULL DEFAULT ''",
+                "shipped_notified_at": "TEXT",
+            }
+        }
+        for table, cols in expected.items():
+            have = {r["name"] for r in self._conn.execute(f"PRAGMA table_info({table})")}
+            for name, decl in cols.items():
+                if name not in have:
+                    self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
 
     # ---- orders ----
 

@@ -103,16 +103,27 @@ class SheetsSync:
         ws.update(rows, "A1", value_input_option="RAW")
 
     def poll_and_apply(self, repo, notifier) -> int:
-        """讀全部列，依 order_id 回寫 DB / 觸發出貨通知。回傳處理筆數。"""
-        records = self._ws.get_all_records(expected_headers=HEADERS)
+        """讀全部列，依 order_id 回寫 DB / 觸發出貨通知。回傳處理筆數。
+
+        用 get_all_values + 依表頭定位欄（避開 get_all_records 對中文表名的範圍解析雷）。
+        """
+        values = self._ws.get_all_values()
+        if len(values) < 2:
+            return 0
+        idx = {h: i for i, h in enumerate(values[0])}
+
+        def cell(row: list, name: str) -> str:
+            i = idx.get(name)
+            return row[i] if i is not None and i < len(row) else ""
+
         applied = 0
-        for rec in records:
+        for row in values[1:]:
             action = apply_row(
                 repo,
                 notifier,
-                str(rec.get("訂單編號", "")).strip(),
-                str(rec.get("狀態", "")),
-                str(rec.get("物流單號", "")),
+                cell(row, "訂單編號").strip(),
+                cell(row, "狀態"),
+                cell(row, "物流單號"),
             )
             if action:
                 applied += 1
