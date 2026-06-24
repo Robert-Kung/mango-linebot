@@ -1,0 +1,21 @@
+# secrets
+.env
+.env.*
+*.key
+*-service-account*.json
+credentials/
+
+# data
+*.sqlite
+*.sqlite3
+*.db
+data/
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# os
+.DS_Store
