@@ -39,9 +39,17 @@
 
 新專案，無資料遷移。部署：建 LINE Channel→填 token；Cloudflare 建 Named Tunnel→填 token；建試算表共用給 Service Account；`docker compose up`；於 LINE 後台設 webhook URL。回退：停容器即可，無外部副作用。
 
+## Eng-review 決策補強（2026-06-24）
+
+- **MVP 純模板上線，LLM fallback 移 Phase 2**（tasks §11）。先驗證同事真的會用，零 API 成本。
+- **出貨通知 idempotency**：DB `shipped_notified_at`，push 成功才寫標記；失敗下輪補送、成功不重送（修正靜默漏送/洗版）。
+- **Sheets 欄位級擁有權**：系統只 append + 只寫訂單欄；狀態/物流/備註為團隊欄唯讀回讀，永不整列重寫；一律以鎖定的 `order_id` 欄比對，容忍排序/插列。poll 若延遲再評估改 Apps Script `onEdit`。
+- **對帳以 `order_id` 為鍵**，金額 sanity check，末五碼僅輔助人工對銀行帳（避免小 N 金額撞號）。
+- **下單 idempotency**：草稿 session 一次性 confirm token，原子消費，擋雙擊與 LINE 逾時重送。
+- **對外通道先行**：Cloudflare Tunnel + 200 stub 在 task 1 就站起來，webhook 可對真實 LINE 實測（不排到最後）。
+
 ## Open Questions
 
-- 3 箱以上運費費率（已決：保留可設定，未設定 fallback 請洽客服）。
+- 3/4/5+ 箱運費費率 + 多 SKU 是否合併同一紙箱（**MVP 上線前必補**，見 docs/05 §B）。
 - 芒果品種/顯示名稱（非 blocker）。
 - 匯款帳號（後補，先顯示請洽客服）。
-- MVP 是否含 LLM fallback 或純模板先上線（影響 Build 排序，見 tasks 標註）。
