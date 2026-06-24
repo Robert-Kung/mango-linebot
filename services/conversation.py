@@ -1,0 +1,225 @@
+from __future__ import annotations
+
+import re
+import secrets
+from urllib.parse import parse_qs
+
+from adapters.line import messages as M
+from domain.pricing import build_item, quote_order
+
+# 對話步驟
+IDLE = "IDLE"
+SELECT_SPEC = "SELECT_SPEC"
+SELECT_GRADE = "SELECT_GRADE"
+INPUT_QTY = "INPUT_QTY"
+ADD_MORE = "ADD_MORE"
+INPUT_CONTACT = "INPUT_CONTACT"
+CONFIRM = "CONFIRM"
+
+MAX_QTY = 99
+
+_START_WORDS = {"下單", "我要下單", "訂購", "買芒果"}
+_PRICE_WORDS = {"價目表", "看商品", "商品", "價格", "menu"}
+_QUERY_WORDS = {"查訂單", "我的訂單", "訂單查詢"}
+_PAY_WORDS = {"回報", "我轉帳了", "轉帳回報", "付款回報"}
+
+
+def _parse_data(data: str) -> dict:
+    return {k: v[0] for k, v in parse_qs(data, keep_blank_values=True).items()}
+
+
+class ConversationService:
+    """下單對話狀態機（模板為主）。回傳 OutgoingMessage 清單，副作用經注入服務。"""
+
+    def __init__(self, repo, catalog, order_service, payment_service=None):
+        self.repo = repo
+        self.catalog = catalog
+        self.orders = order_service
+        self.payments = payment_service
+
+    # ---- 入口 ----
+
+    def handle_text(self, user_id: str, text: str) -> list:
+        text = text.strip()
+        low = text.lower()
+        if text in _PRICE_WORDS or low in _PRICE_WORDS:
+            return [M.price_list(self.catalog)]
+        if text in _QUERY_WORDS:
+            return self._list_orders(user_id)
+        if text in _START_WORDS:
+            return self._start(user_id)
+        if text.startswith("取消"):
+            return self._cancel_command(user_id, text)
+        if text in _PAY_WORDS or text.startswith("回報"):
+            if self.payments:
+                return self.payments.begin_or_report(user_id, text)
+            return [M.TextMessage("付款回報功能尚未啟用，請洽客服。")]
+
+        # 步驟性輸入
+        sess = self.repo.get_session(user_id)
+        step = sess["step"] if sess else IDLE
+        if step == INPUT_QTY:
+            return self._input_qty_text(user_id, sess, text)
+        if step == INPUT_CONTACT:
+            return self._input_contact(user_id, sess, text)
+        if self.payments and self.payments.is_awaiting(user_id):
+            return self.payments.handle_report_input(user_id, text)
+
+        # 預設：引導開始
+        return self._start(user_id)
+
+    def handle_postback(self, user_id: str, data: str) -> list:
+        d = _parse_data(data)
+        act = d.get("act")
+        if act in ("start",):
+            return self._start(user_id)
+        if act == "spec":
+            return self._select_spec(user_id, d["spec"])
+        if act == "grade":
+            return self._select_grade(user_id, d["sku"])
+        if act == "qty":
+            return self._set_qty(user_id, int(d["qty"]))
+        if act == "add_more":
+            return self._add_more(user_id)
+        if act == "checkout":
+            return self._checkout(user_id)
+        if act == "confirm":
+            return self._confirm(user_id, d.get("token", ""))
+        if act == "cancel_draft":
+            self.repo.clear_session(user_id)
+            return [M.TextMessage("已取消，未建立訂單。需要重新下單再跟我說「下單」。")]
+        if act == "cancel_order":
+            return self._do_cancel(user_id, d.get("order_id", ""))
+        return [M.TextMessage("看不懂這個操作，輸入「下單」重新開始。")]
+
+    # ---- 下單流程 ----
+
+    def _start(self, user_id: str) -> list:
+        self.repo.save_session(user_id, SELECT_SPEC, {"items": []})
+        return [M.spec_quick_reply()]
+
+    def _select_spec(self, user_id: str, spec: str) -> list:
+        sess = self.repo.get_session(user_id) or {"draft": {"items": []}}
+        draft = sess["draft"]
+        if spec not in self.catalog.specs():
+            return [M.spec_quick_reply()]
+        self.repo.save_session(user_id, SELECT_GRADE, draft)
+        return [M.grade_quick_reply(spec, self.catalog)]
+
+    def _select_grade(self, user_id: str, sku: str) -> list:
+        sess = self.repo.get_session(user_id)
+        if not sess:
+            return self._start(user_id)
+        if self.catalog.get(sku) is None:
+            return [M.TextMessage("找不到該品項，請重新選擇。"), M.spec_quick_reply()]
+        draft = sess["draft"]
+        draft["pending_sku"] = sku
+        self.repo.save_session(user_id, INPUT_QTY, draft)
+        return [M.qty_quick_reply()]
+
+    def _set_qty(self, user_id: str, qty: int) -> list:
+        sess = self.repo.get_session(user_id)
+        if not sess or "pending_sku" not in sess["draft"]:
+            return self._start(user_id)
+        if qty < 1 or qty > MAX_QTY:
+            return [M.TextMessage(f"數量請輸入 1～{MAX_QTY} 之間。"), M.qty_quick_reply()]
+        draft = sess["draft"]
+        sku = draft.pop("pending_sku")
+        draft["items"].append({"sku": sku, "qty": qty})
+        self.repo.save_session(user_id, ADD_MORE, draft)
+        return [M.add_more_quick_reply()]
+
+    def _input_qty_text(self, user_id: str, sess: dict, text: str) -> list:
+        if not text.isdigit():
+            return [M.TextMessage("請輸入數字作為數量，或點選按鈕。"), M.qty_quick_reply()]
+        return self._set_qty(user_id, int(text))
+
+    def _add_more(self, user_id: str) -> list:
+        sess = self.repo.get_session(user_id)
+        if not sess:
+            return self._start(user_id)
+        self.repo.save_session(user_id, SELECT_SPEC, sess["draft"])
+        return [M.spec_quick_reply()]
+
+    def _checkout(self, user_id: str) -> list:
+        sess = self.repo.get_session(user_id)
+        if not sess or not sess["draft"].get("items"):
+            return [M.TextMessage("購物車是空的，先選購吧。"), M.spec_quick_reply()]
+        self.repo.save_session(user_id, INPUT_CONTACT, sess["draft"])
+        return [M.contact_prompt()]
+
+    def _input_contact(self, user_id: str, sess: dict, text: str) -> list:
+        parts = re.split(r"[/／]", text)
+        parts = [p.strip() for p in parts if p.strip()]
+        if len(parts) < 3:
+            return [M.TextMessage("格式不太對，請用「姓名 / 電話 / 地址」再輸入一次。")]
+        name, phone, address = parts[0], parts[1], "／".join(parts[2:])
+        digits = re.sub(r"\D", "", phone)
+        if len(digits) < 8:
+            return [M.TextMessage("電話看起來不完整，請確認後再輸入一次。")]
+        if len(address) < 6:
+            return [M.TextMessage("地址請填完整（含縣市），再輸入一次。")]
+
+        draft = sess["draft"]
+        draft.update({"customer_name": name, "phone": digits, "address": address})
+        draft["confirm_token"] = secrets.token_hex(8)
+        self.repo.save_session(user_id, CONFIRM, draft)
+
+        items = [build_item(self.catalog, it["sku"], it["qty"]) for it in draft["items"]]
+        q = quote_order(items, self.catalog)
+        card = M.confirm_card(
+            items=items,
+            shipping_fee=q.shipping_fee,
+            total=q.total,
+            boxes=q.boxes,
+            customer_name=name,
+            phone=digits,
+            address=address,
+            token=draft["confirm_token"],
+        )
+        return [card]
+
+    def _confirm(self, user_id: str, token: str) -> list:
+        # 原子消費 token：重複點擊 / 逾時重送同 postback → 取不到草稿，不重複成單
+        draft = self.repo.consume_session_token(user_id, token)
+        if draft is None:
+            return [M.TextMessage("這筆訂單已經成立或已處理過囉，輸入「查訂單」可查看狀態。")]
+        order = self.orders.create_from_draft(user_id, draft)
+        bank = self.payments.bank_info_display if self.payments else "請洽客服"
+        msg = (
+            f"✅ 訂單 {order.order_id} 成立！\n"
+            f"合計 ${order.total}（含運費 ${order.shipping_fee}）\n\n"
+            f"請匯款至：{bank}\n"
+            f"完成後輸入「回報」並提供轉帳末五碼與金額，我們會儘快對帳。"
+        )
+        return [M.TextMessage(msg)]
+
+    # ---- 查詢 / 取消 ----
+
+    def _list_orders(self, user_id: str) -> list:
+        orders = self.orders.list_for_user(user_id)
+        if not orders:
+            return [M.TextMessage("你目前沒有訂單。輸入「下單」開始選購。")]
+        blocks = [M.order_summary(o) for o in orders]
+        return [M.TextMessage("\n──────────\n".join(blocks))]
+
+    def _cancel_command(self, user_id: str, text: str) -> list:
+        m = re.search(r"(M\d{6}-\d{3})", text)
+        if not m:
+            pend = self.repo.list_pending_payment(user_id)
+            if not pend:
+                return [M.TextMessage("沒有可取消的待付款訂單。")]
+            lines = "\n".join(f"  {o.order_id}（${o.total}）" for o in pend)
+            return [M.TextMessage(f"請指定要取消的訂單編號，例如「取消 {pend[0].order_id}」：\n{lines}")]
+        return self._do_cancel(user_id, m.group(1))
+
+    def _do_cancel(self, user_id: str, order_id: str) -> list:
+        from services.order_service import CancelNotAllowed
+
+        try:
+            order = self.orders.cancel(order_id, user_id)
+        except KeyError:
+            return [M.TextMessage("查無此訂單。")]
+        except CancelNotAllowed:
+            return [M.TextMessage("此訂單已付款或已出貨，無法自行取消，請洽客服。")]
+        return [M.TextMessage(f"訂單 {order.order_id} 已取消。")]

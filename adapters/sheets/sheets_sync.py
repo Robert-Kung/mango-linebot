@@ -1,0 +1,96 @@
+from __future__ import annotations
+
+import logging
+
+from domain.status import SHEET_STATUS_TO_ENUM, OrderStatus, can_transition
+
+from .columns import COL_INDEX, HEADERS, order_to_row
+
+log = logging.getLogger(__name__)
+
+
+def apply_row(repo, notifier, order_id: str, status_label: str, tracking_no: str) -> str | None:
+    """依試算表單列（order_id + 狀態 + 物流單號）回寫 DB / 觸發通知。
+
+    一律以 order_id 比對（容忍排序/插列）；查無訂單或無效狀態略過，不誤觸他筆。
+    純函式（注入 repo / notifier），可離線測試。
+    """
+    if not order_id:
+        return None
+    order = repo.get_order(order_id)
+    if order is None:
+        return None  # 不誤觸他筆
+
+    label = (status_label or "").strip()
+    if not label:
+        return None
+    enum = SHEET_STATUS_TO_ENUM.get(label)
+    if enum is None:
+        log.warning("試算表狀態無效值，略過：order=%s value=%r", order_id, label)
+        return None
+
+    if enum == OrderStatus.SHIPPED:
+        return notifier.handle_shipped(order, (tracking_no or "").strip() or None)
+
+    if enum in (OrderStatus.PAID, OrderStatus.DONE, OrderStatus.CANCELLED):
+        if order.status != enum and can_transition(order.status, enum):
+            repo.update_status(order_id, enum)
+            return enum.value
+    return None
+
+
+class SheetsSync:
+    """gspread 實作：append 訂單、更新回報欄、poll 團隊欄回讀。僅 I/O。"""
+
+    def __init__(self, service_account_file: str, sheet_id: str, worksheet: int = 0):
+        import gspread
+        from google.oauth2.service_account import Credentials
+
+        scopes = ["https://www.googleapis.com/auth/spreadsheets"]
+        creds = Credentials.from_service_account_file(service_account_file, scopes=scopes)
+        self._gc = gspread.authorize(creds)
+        self._ws = self._gc.open_by_key(sheet_id).get_worksheet(worksheet)
+        self._ensure_header()
+
+    def _ensure_header(self) -> None:
+        existing = self._ws.row_values(1)
+        if existing[: len(HEADERS)] != HEADERS:
+            self._ws.update([HEADERS], "A1")
+
+    def _find_row(self, order_id: str) -> int | None:
+        cell = self._ws.find(order_id, in_column=COL_INDEX["訂單編號"] + 1)
+        return cell.row if cell else None
+
+    def append_order(self, order) -> None:
+        """成立後 append 新列（只寫系統欄 + 狀態初值），不整列重寫既有列。"""
+        self._ws.append_row(order_to_row(order), value_input_option="USER_ENTERED")
+
+    def update_payment_cells(self, order_id: str, last5: str, amount: int, note: str) -> None:
+        """只更新系統擁有的回報欄（末五碼/回報金額/系統備註），不碰團隊欄。"""
+        row = self._find_row(order_id)
+        if row is None:
+            log.warning("試算表查無訂單列，略過回報寫入：%s", order_id)
+            return
+        self._set_cell(row, "末五碼", last5)
+        self._set_cell(row, "回報金額", amount)
+        if note:
+            self._set_cell(row, "系統備註", note)
+
+    def _set_cell(self, row: int, header: str, value) -> None:
+        self._ws.update_cell(row, COL_INDEX[header] + 1, value)
+
+    def poll_and_apply(self, repo, notifier) -> int:
+        """讀全部列，依 order_id 回寫 DB / 觸發出貨通知。回傳處理筆數。"""
+        records = self._ws.get_all_records(expected_headers=HEADERS)
+        applied = 0
+        for rec in records:
+            action = apply_row(
+                repo,
+                notifier,
+                str(rec.get("訂單編號", "")).strip(),
+                str(rec.get("狀態", "")),
+                str(rec.get("物流單號", "")),
+            )
+            if action:
+                applied += 1
+        return applied

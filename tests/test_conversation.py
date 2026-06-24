@@ -1,0 +1,96 @@
+from adapters.line.messages import FlexMessage, pb
+from domain.status import OrderStatus
+from services.conversation import CONFIRM
+
+
+def _drive_to_confirm(conv, repo, user="U1"):
+    """走完模板流程到確認卡，回傳 token。"""
+    conv.handle_text(user, "下單")
+    conv.handle_postback(user, pb(act="spec", spec="10斤箱裝"))
+    conv.handle_postback(user, pb(act="grade", sku="10JIN_18"))
+    conv.handle_postback(user, pb(act="qty", qty=1))
+    conv.handle_postback(user, pb(act="checkout"))
+    conv.handle_text(user, "王小明 / 0912345678 / 台北市信義區市府路1號")
+    sess = repo.get_session(user)
+    assert sess["step"] == CONFIRM
+    return sess["draft"]["confirm_token"]
+
+
+def test_full_template_order(services):
+    conv, repo, orders = services["conversation"], services["repo"], services["orders"]
+    token = _drive_to_confirm(conv, repo)
+    msgs = conv.handle_postback("U1", pb(act="confirm", token=token))
+    assert "成立" in msgs[0].text
+    my = orders.list_for_user("U1")
+    assert len(my) == 1
+    assert my[0].status == OrderStatus.PENDING_PAYMENT
+    assert my[0].total == 950 + 150  # 一箱運費 150
+
+
+def test_confirm_card_is_flex(services):
+    conv, repo = services["conversation"], services["repo"]
+    _drive_to_confirm(conv, repo)
+    # 重新觸發以拿到卡片（透過再次輸入聯絡資訊不可，改檢查 token 已存）
+    # 直接驗證 contact step 回傳 FlexMessage
+    conv2_msgs = conv.handle_text("U2", "下單")
+    conv.handle_postback("U2", pb(act="spec", spec="5斤禮盒裝"))
+    conv.handle_postback("U2", pb(act="grade", sku="5JIN_12"))
+    conv.handle_postback("U2", pb(act="qty", qty=2))
+    conv.handle_postback("U2", pb(act="checkout"))
+    out = conv.handle_text("U2", "李大華 / 0922333444 / 新北市板橋區文化路100號")
+    assert isinstance(out[0], FlexMessage)
+
+
+def test_duplicate_confirm_creates_one_order(services):
+    """重複點擊 / 逾時重送同 postback：一次性 token 只成立一筆。"""
+    conv, repo, orders = services["conversation"], services["repo"], services["orders"]
+    token = _drive_to_confirm(conv, repo)
+    first = conv.handle_postback("U1", pb(act="confirm", token=token))
+    second = conv.handle_postback("U1", pb(act="confirm", token=token))
+    assert "成立" in first[0].text
+    assert "已經成立" in second[0].text or "處理過" in second[0].text
+    assert len(orders.list_for_user("U1")) == 1
+
+
+def test_add_more_keeps_items(services):
+    conv, repo = services["conversation"], services["repo"]
+    conv.handle_text("U1", "下單")
+    conv.handle_postback("U1", pb(act="spec", spec="10斤箱裝"))
+    conv.handle_postback("U1", pb(act="grade", sku="10JIN_18"))
+    conv.handle_postback("U1", pb(act="qty", qty=1))
+    conv.handle_postback("U1", pb(act="add_more"))
+    conv.handle_postback("U1", pb(act="spec", spec="5斤禮盒裝"))
+    conv.handle_postback("U1", pb(act="grade", sku="5JIN_12"))
+    conv.handle_postback("U1", pb(act="qty", qty=1))
+    draft = repo.get_session("U1")["draft"]
+    assert len(draft["items"]) == 2
+
+
+def test_qty_via_free_text(services):
+    conv, repo = services["conversation"], services["repo"]
+    conv.handle_text("U1", "下單")
+    conv.handle_postback("U1", pb(act="spec", spec="10斤箱裝"))
+    conv.handle_postback("U1", pb(act="grade", sku="10JIN_18"))
+    conv.handle_text("U1", "3")
+    draft = repo.get_session("U1")["draft"]
+    assert draft["items"][0]["qty"] == 3
+
+
+def test_bad_contact_format_reprompts(services):
+    conv, repo = services["conversation"], services["repo"]
+    conv.handle_text("U1", "下單")
+    conv.handle_postback("U1", pb(act="spec", spec="10斤箱裝"))
+    conv.handle_postback("U1", pb(act="grade", sku="10JIN_18"))
+    conv.handle_postback("U1", pb(act="qty", qty=1))
+    conv.handle_postback("U1", pb(act="checkout"))
+    out = conv.handle_text("U1", "只有名字")
+    assert "格式" in out[0].text
+    assert repo.get_session("U1")["step"] != CONFIRM
+
+
+def test_cancel_draft_creates_nothing(services):
+    conv, repo, orders = services["conversation"], services["repo"], services["orders"]
+    _drive_to_confirm(conv, repo)
+    conv.handle_postback("U1", pb(act="cancel_draft"))
+    assert repo.get_session("U1") is None
+    assert orders.list_for_user("U1") == []

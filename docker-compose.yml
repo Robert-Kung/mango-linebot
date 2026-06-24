@@ -1,0 +1,19 @@
+services:
+  app:
+    build: .
+    image: mango-linebot
+    env_file: .env
+    environment:
+      TZ: ${TZ:-Asia/Taipei}
+    ports:
+      # 對外 APP_PORT → 容器內 8000；Cloudflare 端對映到主機的 APP_PORT
+      - "${APP_PORT:-8000}:8000"
+    volumes:
+      - ./data:/app/data                       # SQLite 真相來源持久化
+      - ./credentials:/app/credentials:ro       # Service Account 金鑰唯讀掛載
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

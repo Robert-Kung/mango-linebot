@@ -1,0 +1,24 @@
+# 商品目錄與運費設定 — 改價/改運費不需動程式，編輯本檔重載即可。
+# 2 規格 × 5 粒數級 = 10 SKU。分級依粒數（顆數越少＝果越大＝越貴）。
+
+products:
+  # 10斤 箱裝
+  - { sku: "10JIN_28", spec: "10斤箱裝", grade: "28粒裝", price: 500 }
+  - { sku: "10JIN_24", spec: "10斤箱裝", grade: "24粒裝", price: 630 }
+  - { sku: "10JIN_20", spec: "10斤箱裝", grade: "20粒裝", price: 750 }
+  - { sku: "10JIN_18", spec: "10斤箱裝", grade: "18粒裝", price: 950 }
+  - { sku: "10JIN_15", spec: "10斤箱裝", grade: "15粒裝", price: 1150 }
+  # 5斤 禮盒裝
+  - { sku: "5JIN_14",  spec: "5斤禮盒裝", grade: "14粒裝",  price: 280 }
+  - { sku: "5JIN_12",  spec: "5斤禮盒裝", grade: "12粒裝",  price: 380 }
+  - { sku: "5JIN_10",  spec: "5斤禮盒裝", grade: "10粒裝",  price: 450 }
+  - { sku: "5JIN_9",   spec: "5斤禮盒裝", grade: "9粒裝",   price: 550 }
+  - { sku: "5JIN_7_8", spec: "5斤禮盒裝", grade: "7-8粒裝", price: 680 }
+
+shipping:
+  methods: ["宅配"]
+  # 運費依「同一收件地址的總箱數」計（每 SKU 數量 1 = 1 箱）。
+  # 兩級單一費率（2026-06-24 定）：1 箱 150；2 箱（含）以上一律 250。
+  fee_by_boxes:
+    1: 150
+  fee_2plus: 250

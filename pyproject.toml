@@ -1,0 +1,13 @@
+[project]
+name = "mango-linebot"
+version = "0.1.0"
+description = "芒果團購 LINE Bot — 互動下單 / 運費試算 / 轉帳回報 / 出貨通知"
+requires-python = ">=3.11"
+
+[tool.setuptools]
+packages = ["domain", "services", "adapters", "config"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
