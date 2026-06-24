@@ -71,8 +71,16 @@ class ConversationService:
     def handle_postback(self, user_id: str, data: str) -> list:
         d = _parse_data(data)
         act = d.get("act")
-        if act in ("start",):
+        if act == "start":
             return self._start(user_id)
+        if act == "price":
+            return [M.price_list(self.catalog)]
+        if act == "my_orders":
+            return self._list_orders(user_id)
+        if act == "report":
+            if self.payments:
+                return self.payments.begin_or_report(user_id, "回報")
+            return [M.TextMessage("付款回報功能尚未啟用，請洽客服。")]
         if act == "spec":
             return self._select_spec(user_id, d["spec"])
         if act == "grade":
@@ -149,7 +157,8 @@ class ConversationService:
         return [M.contact_prompt()]
 
     def _input_contact(self, user_id: str, sess: dict, text: str) -> list:
-        parts = re.split(r"[/／]", text)
+        # 斜線或換行皆可分隔：姓名 / 電話 / 地址 或三行各一
+        parts = re.split(r"[/／\n\r]+", text)
         parts = [p.strip() for p in parts if p.strip()]
         if len(parts) < 3:
             return [M.TextMessage("格式不太對，請用「姓名 / 電話 / 地址」再輸入一次。")]

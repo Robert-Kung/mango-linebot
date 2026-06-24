@@ -97,8 +97,27 @@ def add_more_quick_reply() -> TextMessage:
 
 def contact_prompt() -> TextMessage:
     return TextMessage(
-        "請輸入收件資訊（宅配），格式：\n姓名 / 電話 / 地址\n"
-        "例：王小明 / 0912345678 / 台北市信義區市府路1號"
+        "請輸入收件資訊（宅配），用斜線或換行分隔皆可：\n"
+        "姓名 / 電話 / 地址\n\n"
+        "例：\n王小明 / 0912345678 / 台北市信義區市府路1號\n"
+        "或分三行：\n王小明\n0912345678\n台北市信義區市府路1號"
+    )
+
+
+def main_menu_buttons() -> list[QuickButton]:
+    return [
+        QuickButton("🥭 下單", pb(act="start")),
+        QuickButton("📋 價目表", pb(act="price")),
+        QuickButton("🔍 查訂單", pb(act="my_orders")),
+        QuickButton("💸 回報轉帳", pb(act="report")),
+    ]
+
+
+def welcome_message() -> TextMessage:
+    return TextMessage(
+        "🥭 歡迎光臨芒果狗！新鮮直送芒果團購 🛒\n"
+        "點下面的按鈕，或直接輸入「下單／價目表／查訂單／回報」都可以喔～",
+        main_menu_buttons(),
     )
 
 

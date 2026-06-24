@@ -88,6 +88,28 @@ def test_bad_contact_format_reprompts(services):
     assert repo.get_session("U1")["step"] != CONFIRM
 
 
+def test_menu_button_postbacks(services):
+    conv = services["conversation"]
+    assert "價目表" in conv.handle_postback("U1", pb(act="price"))[0].text
+    assert "下單" in conv.handle_postback("U1", pb(act="start"))[0].text or \
+        conv.handle_postback("U1", pb(act="start"))[0].quick
+    assert "末五碼" in conv.handle_postback("U1", pb(act="report"))[0].text
+
+
+def test_contact_accepts_newlines(services):
+    conv, repo = services["conversation"], services["repo"]
+    conv.handle_text("U1", "下單")
+    conv.handle_postback("U1", pb(act="spec", spec="10斤箱裝"))
+    conv.handle_postback("U1", pb(act="grade", sku="10JIN_18"))
+    conv.handle_postback("U1", pb(act="qty", qty=1))
+    conv.handle_postback("U1", pb(act="checkout"))
+    out = conv.handle_text("U1", "王小明\n0912345678\n台北市信義區市府路1號")
+    from adapters.line.messages import FlexMessage
+    assert isinstance(out[0], FlexMessage)  # 分行也能進確認卡
+    draft = repo.get_session("U1")["draft"]
+    assert draft["phone"] == "0912345678"
+
+
 def test_cancel_draft_creates_nothing(services):
     conv, repo, orders = services["conversation"], services["repo"], services["orders"]
     _drive_to_confirm(conv, repo)

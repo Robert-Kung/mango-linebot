@@ -6,12 +6,6 @@ from adapters.line import messages as M
 
 log = logging.getLogger(__name__)
 
-WELCOME = (
-    "🥭 歡迎來到芒果團購！\n"
-    "輸入「下單」開始選購，「價目表」看價格，「查訂單」看你的訂單，"
-    "「回報」回報轉帳。"
-)
-
 
 class Dispatcher:
     """把 LINE webhook 事件分派到對話/付款服務，並以 reply token 回覆。"""
@@ -24,7 +18,7 @@ class Dispatcher:
         """純計算：事件 → 回覆訊息清單（不送出，供測試）。"""
         etype = event.get("type")
         if etype == "follow":
-            return [M.TextMessage(WELCOME)]
+            return [M.welcome_message()]
         source = event.get("source", {})
         user_id = source.get("userId")
         if not user_id:

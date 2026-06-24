@@ -62,8 +62,11 @@ class SheetsSync:
         return cell.row if cell else None
 
     def append_order(self, order) -> None:
-        """成立後 append 新列（只寫系統欄 + 狀態初值），不整列重寫既有列。"""
-        self._ws.append_row(order_to_row(order), value_input_option="USER_ENTERED")
+        """成立後 append 新列（只寫系統欄 + 狀態初值），不整列重寫既有列。
+
+        RAW 輸入：字串不被解析，保留電話前導 0；數字欄（運費/總額）仍為數字。
+        """
+        self._ws.append_row(order_to_row(order), value_input_option="RAW")
 
     def update_payment_cells(self, order_id: str, last5: str, amount: int, note: str) -> None:
         """只更新系統擁有的回報欄（末五碼/回報金額/系統備註），不碰團隊欄。"""
@@ -71,13 +74,13 @@ class SheetsSync:
         if row is None:
             log.warning("試算表查無訂單列，略過回報寫入：%s", order_id)
             return
-        self._set_cell(row, "末五碼", last5)
+        self._set_cell(row, "末五碼", str(last5))  # RAW 保留前導 0
         self._set_cell(row, "回報金額", amount)
         if note:
             self._set_cell(row, "系統備註", note)
 
     def _set_cell(self, row: int, header: str, value) -> None:
-        self._ws.update_cell(row, COL_INDEX[header] + 1, value)
+        self._ws.update_cell(row, COL_INDEX[header] + 1, value, value_input_option="RAW")
 
     def poll_and_apply(self, repo, notifier) -> int:
         """讀全部列，依 order_id 回寫 DB / 觸發出貨通知。回傳處理筆數。"""
