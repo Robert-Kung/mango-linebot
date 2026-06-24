@@ -3,14 +3,14 @@
 - [ ] 1.1 建立 Python 專案結構：`domain/`、`services/`、`adapters/{line,sheets,db,llm}/`、`config/`、`tests/`
 - [ ] 1.2 加入依賴（fastapi、uvicorn、line-bot-sdk、gspread、google-auth、pydantic、pytest；anthropic 留 Phase 2）
 - [ ] 1.3 載入設定：商品目錄 + 運費表（YAML）、`.env`（pydantic settings）
-- [ ] 1.4 商品/運費設定檔：10 SKU + fee_by_boxes（1:150,2:250,**3/4/5+ 待賣家給數字後寫入**）+ 箱數合併規則 + fee_fallback
-- [ ] 1.5 **確認 Cloudflare 對外網域**；docker-compose 起 cloudflared，對映 hostname → app
+- [ ] 1.4 商品/運費設定檔：10 SKU + 兩級運費（fee_by_boxes 1:150；fee_2plus:250，2 箱含以上一律 250）
+- [ ] 1.5 docker-compose：app 容器 expose `APP_PORT`（Cloudflare 端由賣家自行對映到此 port）
 - [ ] 1.6 FastAPI app + `/webhook`（先回 200 stub）+ `/health`，於 LINE 後台設 webhook URL 做連通實測
 
 ## 2. Domain（純邏輯，先寫測試）
 
 - [ ] 2.1 SKU/商品目錄 model + 載入與查詢
-- [ ] 2.2 運費試算：依同址箱數查表（1/2/3+），超出上限回 fallback（單元測試涵蓋 1/2/3/超限）
+- [ ] 2.2 運費試算：1 箱 150、2 箱含以上一律 250（單元測試涵蓋 1/2/3/大量箱）
 - [ ] 2.3 訂單 model + 總額計算（明細小計 + 運費）
 - [ ] 2.4 訂單狀態機：合法/非法流轉（單元測試）
 
