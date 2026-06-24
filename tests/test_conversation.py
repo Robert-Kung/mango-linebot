@@ -88,6 +88,23 @@ def test_bad_contact_format_reprompts(services):
     assert repo.get_session("U1")["step"] != CONFIRM
 
 
+def test_unknown_text_when_idle_shows_welcome(services):
+    conv, repo = services["conversation"], services["repo"]
+    out = conv.handle_text("U1", "嗨")
+    assert "歡迎" in out[0].text
+    assert out[0].quick  # 帶選單按鈕
+    assert repo.get_session("U1") is None  # 沒有直接進下單流程
+
+
+def test_unexpected_text_midorder_keeps_progress(services):
+    conv, repo = services["conversation"], services["repo"]
+    conv.handle_text("U1", "下單")
+    conv.handle_postback("U1", pb(act="spec", spec="10斤箱裝"))
+    out = conv.handle_text("U1", "亂打")  # SELECT_GRADE 期間打字
+    assert "粒數" in out[0].text
+    assert repo.get_session("U1")["step"] == "SELECT_GRADE"  # 進度保留
+
+
 def test_menu_button_postbacks(services):
     conv = services["conversation"]
     assert "價目表" in conv.handle_postback("U1", pb(act="price"))[0].text

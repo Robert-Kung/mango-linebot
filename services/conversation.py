@@ -65,8 +65,20 @@ class ConversationService:
         if self.payments and self.payments.is_awaiting(user_id):
             return self.payments.handle_report_input(user_id, text)
 
-        # 預設：引導開始
-        return self._start(user_id)
+        # 下單途中打了非預期文字：提示用按鈕、保留進度，不重置
+        if step == SELECT_SPEC:
+            return [M.TextMessage("請點下方按鈕選擇規格 🙂"), M.spec_quick_reply()]
+        if step == SELECT_GRADE:
+            spec = sess["draft"].get("pending_spec")
+            if spec:
+                return [M.TextMessage("請點下方按鈕選擇粒數 🙂"),
+                        M.grade_quick_reply(spec, self.catalog)]
+            return [M.spec_quick_reply()]
+        if step == ADD_MORE:
+            return [M.TextMessage("請選擇要再加一項或去結帳 🙂"), M.add_more_quick_reply()]
+
+        # 閒置且看不懂 → 給歡迎介紹與選單，不直接進下單
+        return [M.welcome_message()]
 
     def handle_postback(self, user_id: str, data: str) -> list:
         d = _parse_data(data)
@@ -111,6 +123,7 @@ class ConversationService:
         draft = sess["draft"]
         if spec not in self.catalog.specs():
             return [M.spec_quick_reply()]
+        draft["pending_spec"] = spec  # 供非預期文字時重新提示粒數
         self.repo.save_session(user_id, SELECT_GRADE, draft)
         return [M.grade_quick_reply(spec, self.catalog)]
 
