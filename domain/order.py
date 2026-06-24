@@ -36,6 +36,7 @@ class Order:
     total: int
     status: OrderStatus = OrderStatus.PENDING_PAYMENT
     shipping_method: str = "宅配"
+    line_display_name: str = ""
     pay_last5: str | None = None
     pay_amount: int | None = None
     tracking_no: str | None = None

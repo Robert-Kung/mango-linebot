@@ -1,6 +1,7 @@
 CREATE TABLE IF NOT EXISTS orders (
     order_id            TEXT PRIMARY KEY,
     line_user_id        TEXT NOT NULL,
+    line_display_name   TEXT NOT NULL DEFAULT '',
     customer_name       TEXT NOT NULL,
     phone               TEXT NOT NULL,
     address             TEXT NOT NULL,

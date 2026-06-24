@@ -31,6 +31,15 @@ class LineClient:
                 ReplyMessageRequest.from_dict(payload)
             )
 
+    def get_display_name(self, user_id: str) -> str:
+        """查 LINE 顯示名稱（供人工對帳/出貨辨識帳號）。失敗回空字串、不擋成單。"""
+        try:
+            with ApiClient(self._config) as api_client:
+                return MessagingApi(api_client).get_profile(user_id).display_name or ""
+        except Exception:  # noqa: BLE001
+            log.warning("查 LINE profile 失敗：%s", user_id)
+            return ""
+
     def push(self, to: str, messages: list[OutgoingMessage]) -> None:
         """主動推播。失敗拋出例外，由呼叫端決定是否補送（出貨通知 idempotency 依賴此）。"""
         payload = {"to": to, "messages": [m.to_line_dict() for m in messages]}

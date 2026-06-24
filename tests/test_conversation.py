@@ -88,6 +88,26 @@ def test_bad_contact_format_reprompts(services):
     assert repo.get_session("U1")["step"] != CONFIRM
 
 
+def test_line_display_name_captured_on_confirm(repo, catalog):
+    from services.conversation import ConversationService
+    from services.order_service import OrderService
+    from services.payment_service import PaymentService
+
+    orders = OrderService(repo, catalog)
+    conv = ConversationService(
+        repo, catalog, orders, PaymentService(repo), profile=lambda uid: "芒果阿明"
+    )
+    conv.handle_text("U1", "下單")
+    conv.handle_postback("U1", pb(act="spec", spec="10斤箱裝"))
+    conv.handle_postback("U1", pb(act="grade", sku="10JIN_18"))
+    conv.handle_postback("U1", pb(act="qty", qty=1))
+    conv.handle_postback("U1", pb(act="checkout"))
+    conv.handle_text("U1", "王小明 / 0912345678 / 台北市信義區市府路1號")
+    token = repo.get_session("U1")["draft"]["confirm_token"]
+    conv.handle_postback("U1", pb(act="confirm", token=token))
+    assert orders.list_for_user("U1")[0].line_display_name == "芒果阿明"
+
+
 def test_unknown_text_when_idle_shows_welcome(services):
     conv, repo = services["conversation"], services["repo"]
     out = conv.handle_text("U1", "嗨")

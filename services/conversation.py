@@ -31,11 +31,12 @@ def _parse_data(data: str) -> dict:
 class ConversationService:
     """下單對話狀態機（模板為主）。回傳 OutgoingMessage 清單，副作用經注入服務。"""
 
-    def __init__(self, repo, catalog, order_service, payment_service=None):
+    def __init__(self, repo, catalog, order_service, payment_service=None, profile=None):
         self.repo = repo
         self.catalog = catalog
         self.orders = order_service
         self.payments = payment_service
+        self.profile = profile  # callable(user_id) -> LINE 顯示名稱；可為 None
 
     # ---- 入口 ----
 
@@ -206,6 +207,8 @@ class ConversationService:
         draft = self.repo.consume_session_token(user_id, token)
         if draft is None:
             return [M.TextMessage("這筆訂單已經成立或已處理過囉，輸入「查訂單」可查看狀態。")]
+        if self.profile:
+            draft["line_display_name"] = self.profile(user_id)
         order = self.orders.create_from_draft(user_id, draft)
         bank = self.payments.bank_info_display if self.payments else "請洽客服"
         msg = (

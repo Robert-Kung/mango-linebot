@@ -42,6 +42,7 @@ def _row_to_order(row: sqlite3.Row) -> Order:
     return Order(
         order_id=row["order_id"],
         line_user_id=row["line_user_id"],
+        line_display_name=row["line_display_name"],
         customer_name=row["customer_name"],
         phone=row["phone"],
         address=row["address"],
@@ -97,13 +98,14 @@ class SqliteRepository:
             order_id = make_order_id(date_str, seq)
             self._conn.execute(
                 """INSERT INTO orders(
-                    order_id, line_user_id, customer_name, phone, address,
+                    order_id, line_user_id, line_display_name, customer_name, phone, address,
                     shipping_method, items_json, shipping_fee, total, status,
                     pay_last5, pay_amount, tracking_no, note, shipped_notified_at,
                     created_at, updated_at
-                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
-                    order_id, order.line_user_id, order.customer_name, order.phone,
+                    order_id, order.line_user_id, order.line_display_name,
+                    order.customer_name, order.phone,
                     order.address, order.shipping_method, _items_to_json(order.items),
                     order.shipping_fee, order.total, order.status.value,
                     order.pay_last5, order.pay_amount, order.tracking_no, order.note,
@@ -132,6 +134,20 @@ class SqliteRepository:
         rows = self._conn.execute(
             "SELECT * FROM orders WHERE line_user_id=? AND status=? ORDER BY created_at",
             (line_user_id, OrderStatus.PENDING_PAYMENT.value),
+        ).fetchall()
+        return [_row_to_order(r) for r in rows]
+
+    def list_for_picking(self) -> list[Order]:
+        """待出貨（未出貨/未取消）訂單，供揀貨表彙總。"""
+        statuses = (
+            OrderStatus.PENDING_PAYMENT.value,
+            OrderStatus.PAID_REPORTED.value,
+            OrderStatus.PAID.value,
+        )
+        rows = self._conn.execute(
+            f"SELECT * FROM orders WHERE status IN ({','.join('?' * len(statuses))}) "
+            "ORDER BY created_at",
+            statuses,
         ).fetchall()
         return [_row_to_order(r) for r in rows]
 

@@ -54,7 +54,9 @@ def build_app() -> FastAPI:
     sheets_sync = _maybe_build_sheets(settings)
     orders = OrderService(repo, catalog, sheets_sync=sheets_sync)
     payments = PaymentService(repo, settings.bank_info_display, sheets_sync=sheets_sync)
-    conversation = ConversationService(repo, catalog, orders, payments)
+    conversation = ConversationService(
+        repo, catalog, orders, payments, profile=line_client.get_display_name
+    )
     dispatcher = Dispatcher(conversation, line_client)
 
     app = create_app(settings=settings, dispatcher=dispatcher)
@@ -93,6 +95,7 @@ def _maybe_start_poller(app, settings, repo, line_client, sheets_sync):
             while True:
                 try:
                     sheets_sync.poll_and_apply(repo, notifier)
+                    sheets_sync.rebuild_picking_sheet(repo.list_for_picking())
                 except Exception:  # noqa: BLE001
                     log.exception("Sheets poll 失敗")
                 await asyncio.sleep(settings.sheets_poll_interval_seconds)

@@ -4,7 +4,14 @@ import logging
 
 from domain.status import SHEET_STATUS_TO_ENUM, OrderStatus, can_transition
 
-from .columns import COL_INDEX, HEADERS, order_to_row
+from .columns import (
+    COL_INDEX,
+    HEADERS,
+    PICKING_HEADERS,
+    PICKING_WS_NAME,
+    build_picking_rows,
+    order_to_row,
+)
 
 log = logging.getLogger(__name__)
 
@@ -49,7 +56,8 @@ class SheetsSync:
         scopes = ["https://www.googleapis.com/auth/spreadsheets"]
         creds = Credentials.from_service_account_file(service_account_file, scopes=scopes)
         self._gc = gspread.authorize(creds)
-        self._ws = self._gc.open_by_key(sheet_id).get_worksheet(worksheet)
+        self._sh = self._gc.open_by_key(sheet_id)
+        self._ws = self._sh.get_worksheet(worksheet)
         self._ensure_header()
 
     def _ensure_header(self) -> None:
@@ -81,6 +89,18 @@ class SheetsSync:
 
     def _set_cell(self, row: int, header: str, value) -> None:
         self._ws.update_cell(row, COL_INDEX[header] + 1, value, value_input_option="RAW")
+
+    def rebuild_picking_sheet(self, orders) -> None:
+        """整頁重建「揀貨表」分頁（衍生彙總，系統全擁有）。"""
+        rows = build_picking_rows(orders)
+        try:
+            ws = self._sh.worksheet(PICKING_WS_NAME)
+        except Exception:  # noqa: BLE001 — 分頁不存在則建立
+            ws = self._sh.add_worksheet(
+                title=PICKING_WS_NAME, rows=max(len(rows) + 5, 20), cols=len(PICKING_HEADERS)
+            )
+        ws.clear()
+        ws.update(rows, "A1", value_input_option="RAW")
 
     def poll_and_apply(self, repo, notifier) -> int:
         """讀全部列，依 order_id 回寫 DB / 觸發出貨通知。回傳處理筆數。"""

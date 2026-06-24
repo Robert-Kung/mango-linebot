@@ -31,6 +31,7 @@ class OrderService:
         order = Order(
             order_id="",
             line_user_id=line_user_id,
+            line_display_name=draft.get("line_display_name", ""),
             customer_name=draft["customer_name"],
             phone=draft["phone"],
             address=draft["address"],
@@ -51,10 +52,15 @@ class OrderService:
         for attempt in (1, 2):
             try:
                 self.sheets.append_order(order)
-                return
+                break
             except Exception:  # noqa: BLE001
                 log.warning("Sheets append 第 %d 次失敗：%s", attempt, order.order_id)
-        log.error("Sheets append 最終失敗，DB 仍為真相：%s", order.order_id)
+        else:
+            log.error("Sheets append 最終失敗，DB 仍為真相：%s", order.order_id)
+        try:
+            self.sheets.rebuild_picking_sheet(self.repo.list_for_picking())
+        except Exception:  # noqa: BLE001
+            log.warning("揀貨表重建失敗：%s", order.order_id)
 
     def list_for_user(self, line_user_id: str) -> list[Order]:
         return self.repo.list_orders_by_user(line_user_id)

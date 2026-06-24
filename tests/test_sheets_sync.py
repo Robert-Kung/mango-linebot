@@ -78,6 +78,30 @@ def test_apply_row_invalid_status_skipped():
     assert repo.transitions == []
 
 
+def test_picking_aggregation():
+    from adapters.sheets.columns import build_picking_rows
+
+    orders = [
+        _order("M260624-001", status=OrderStatus.PENDING_PAYMENT),  # 10JIN_18 ×1
+        _order("M260624-002", status=OrderStatus.PAID),             # 10JIN_18 ×1
+        _order("M260624-003", status=OrderStatus.SHIPPED),          # 已出貨 → 不計
+    ]
+    rows = build_picking_rows(orders)
+    assert rows[0] == ["規格", "粒數", "待出貨總箱數", "訂單數"]
+    body = rows[1:-1]
+    assert body == [["10斤箱裝", "18粒裝", 2, 2]]  # 兩筆未出貨各1箱
+    assert rows[-1] == ["總計", "", 2, ""]
+
+
+def test_order_to_row_has_line_name():
+    from adapters.sheets.columns import COL_INDEX, order_to_row
+
+    o = _order()
+    o.line_display_name = "芒果阿明"
+    row = order_to_row(o)
+    assert row[COL_INDEX["LINE名稱"]] == "芒果阿明"
+
+
 def test_apply_row_shipped_delegates_to_notifier():
     o = _order(status=OrderStatus.PAID)
     notifier = FakeNotifier()
