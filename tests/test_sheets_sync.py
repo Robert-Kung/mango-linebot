@@ -93,6 +93,22 @@ def test_picking_aggregation():
     assert rows[-1] == ["總計", "", 2, ""]
 
 
+def test_pending_ship_rows():
+    from adapters.sheets.columns import build_pending_ship_rows
+
+    orders = [
+        _order("M260624-001", status=OrderStatus.PAID),        # 待出貨
+        _order("M260624-002", status=OrderStatus.SHIPPED),     # 已出貨 → 不列
+    ]
+    rows = build_pending_ship_rows(orders)
+    assert rows[0] == ["訂單編號", "收件人", "電話", "品項明細", "箱數", "狀態"]
+    body = rows[1:]
+    assert len(body) == 1
+    assert body[0][0] == "M260624-001"
+    assert body[0][2] == "0912000000"   # 電話字串保留
+    assert "10斤箱裝 18粒裝×1" in body[0][3]
+
+
 def test_order_to_row_has_line_name():
     from adapters.sheets.columns import COL_INDEX, order_to_row
 

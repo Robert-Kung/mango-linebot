@@ -81,6 +81,27 @@ PICKING_STATUSES = {
 }
 
 
+PENDING_SHIP_WS_NAME = "待出貨清單"
+PENDING_SHIP_HEADERS = ["訂單編號", "收件人", "電話", "品項明細", "箱數", "狀態"]
+
+
+def _items_text(order: Order) -> str:
+    return "；".join(f"{i.display_name}×{i.qty}" for i in order.items)
+
+
+def build_pending_ship_rows(orders: list[Order]) -> list[list]:
+    """待出貨訂單，每筆一列供裝箱貼單核對（依建立時間）。"""
+    rows = [list(PENDING_SHIP_HEADERS)]
+    for o in orders:
+        if o.status not in PICKING_STATUSES:
+            continue
+        rows.append([
+            o.order_id, o.customer_name, str(o.phone),
+            _items_text(o), o.boxes, STATUS_LABELS_ZH[o.status],
+        ])
+    return rows
+
+
 def build_picking_rows(orders: list[Order]) -> list[list]:
     """彙總待出貨訂單的各 SKU 總箱數，供揀貨查詢。回傳含表頭與總計的列。"""
     agg: dict[tuple[str, str], dict] = {}

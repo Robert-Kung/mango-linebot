@@ -96,6 +96,18 @@ class SheetsSync:
     def _read_tab_values(self, name: str) -> list[list[str]]:
         return self._sh.worksheet(name).get_all_values()
 
+    def _get_or_create_ws(self, name: str, rows: int, cols: int):
+        """取分頁，不存在則建立；建立撞名（已存在）則回既有，避免 race/重入。"""
+        import gspread
+
+        try:
+            return self._sh.worksheet(name)
+        except gspread.WorksheetNotFound:
+            try:
+                return self._sh.add_worksheet(title=name, rows=rows, cols=cols)
+            except gspread.exceptions.APIError:
+                return self._sh.worksheet(name)
+
     def read_products_rows(self) -> list[dict]:
         """讀「商品」分頁 → 每列 dict（SKU/規格/粒數/單價/上架）。分頁不存在則拋 WorksheetNotFound。"""
         from .columns import PRODUCTS_WS_NAME
@@ -141,15 +153,29 @@ class SheetsSync:
         sig = repr(rows)
         if sig == getattr(self, "_last_picking_sig", None):
             return  # 與上輪相同 → 不重寫
-        try:
-            ws = self._sh.worksheet(PICKING_WS_NAME)
-        except Exception:  # noqa: BLE001 — 分頁不存在則建立
-            ws = self._sh.add_worksheet(
-                title=PICKING_WS_NAME, rows=max(len(rows) + 5, 20), cols=len(PICKING_HEADERS)
-            )
+        ws = self._get_or_create_ws(PICKING_WS_NAME, max(len(rows) + 5, 20), len(PICKING_HEADERS))
         ws.clear()
         ws.update(rows, "A1", value_input_option="RAW")
         self._last_picking_sig = sig
+
+    def rebuild_pending_ship_sheet(self, orders) -> None:
+        """整頁重建「待出貨清單」分頁（系統全擁有）。無變動則略過寫入（省配額）。"""
+        from .columns import (
+            PENDING_SHIP_HEADERS,
+            PENDING_SHIP_WS_NAME,
+            build_pending_ship_rows,
+        )
+
+        rows = build_pending_ship_rows(orders)
+        sig = repr(rows)
+        if sig == getattr(self, "_last_pending_sig", None):
+            return
+        ws = self._get_or_create_ws(
+            PENDING_SHIP_WS_NAME, max(len(rows) + 5, 20), len(PENDING_SHIP_HEADERS)
+        )
+        ws.clear()
+        ws.update(rows, "A1", value_input_option="RAW")
+        self._last_pending_sig = sig
 
     def poll_and_apply(self, repo, notifier) -> int:
         """讀全部列，依 order_id 回寫 DB / 觸發出貨通知。回傳處理筆數。

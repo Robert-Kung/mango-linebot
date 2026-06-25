@@ -103,7 +103,9 @@ def _maybe_start_poller(app, settings, repo, line_client, sheets_sync, config_se
 
     def _one_cycle(tick: int):
         applied = sheets_sync.poll_and_apply(repo, notifier)
-        sheets_sync.rebuild_picking_sheet(repo.list_for_picking())
+        pickable = repo.list_for_picking()
+        sheets_sync.rebuild_picking_sheet(pickable)
+        sheets_sync.rebuild_pending_ship_sheet(pickable)
         # 設定重載 + 心跳同步降頻（5 分鐘一次），避免每輪固定寫入吃配額
         if tick % reload_every == 0:
             config_service.reload()
