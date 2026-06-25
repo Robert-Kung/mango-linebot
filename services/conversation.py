@@ -36,12 +36,18 @@ class ConversationService:
 
     def __init__(self, repo, catalog, order_service, payment_service=None, profile=None,
                  contact_info=""):
+        from services.order_service import _as_holder
+
         self.repo = repo
-        self.catalog = catalog
+        self._holder = _as_holder(catalog)  # Catalog 或 ConfigHolder
         self.orders = order_service
         self.payments = payment_service
         self.profile = profile  # callable(user_id) -> LINE 顯示名稱；可為 None
         self.contact_info = contact_info
+
+    @property
+    def catalog(self):
+        return self._holder.catalog  # 每次取當下快照 → 熱重載即時生效
 
     # ---- 入口 ----
 
@@ -270,7 +276,12 @@ class ConversationService:
             return [M.TextMessage("這筆訂單已經成立或已處理過囉，輸入「查訂單」可查看狀態。")]
         if self.profile:
             draft["line_display_name"] = self.profile(user_id)
-        order = self.orders.create_from_draft(user_id, draft)
+        try:
+            order = self.orders.create_from_draft(user_id, draft)
+        except self.orders.ItemUnavailable as e:
+            self.repo.clear_session(user_id)
+            return [M.TextMessage(f"很抱歉，「{e.display}」已售完/下架，請重新選購 🙏"),
+                    M.spec_quick_reply()]
         bank = self.payments.bank_info_display if self.payments else "請洽客服"
         return [M.success_card(order.order_id, order.total, order.shipping_fee, bank)]
 

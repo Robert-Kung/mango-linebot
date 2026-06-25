@@ -23,14 +23,14 @@
 
 ## 4. Phase B1 — 設定讀取核心（sheet-config，e2e 主幹）
 
-- [ ] 4.1 `ConfigSnapshot`（frozen：catalog+運費+文案）+ `ConfigHolder`：單次指派替換、`get()` 取整個 snapshot（不可逐欄 re-read）
-- [ ] 4.2 設定載入器：讀「商品/設定」分頁 → 嚴格驗證（正整數價、運費正數、10 SKU 齊全；SKU 集合須等於**種子主鍵集合**，不可變）
-- [ ] 4.3 驗證失敗整批拒絕：沿用上一版好 snapshot + 回寫「系統狀態」告警格（時間+原因）
-- [ ] 4.4 上架開關：下架 SKU 不入選購清單；**成立時草稿含已下架 SKU → 提示重選、不可 500**；既有訂單不受影響
-- [ ] 4.5 YAML 降為種子/fallback：Sheet 不可用回退內建值，不中斷服務
-- [ ] 4.6 **holder 注入接線**：`ConversationService`/`OrderService`/`PaymentService` 改持 holder；`handle_text`/`create_from_draft` 進入時取當輪 snapshot；`messages.py`(price_list/confirm_card)、`quote_order` 吃該 snapshot
-- [ ] 4.7 重載排程：設定分頁降頻讀取（5 分鐘，與 60 秒 poll 解耦），poll I/O 包 `asyncio.to_thread`
-- [ ] 4.8 測試：合法重載**新進對話拿到新價**（非只測 holder）、非法整批拒絕沿用舊值、SKU 改動被拒、改價不回溯舊單、**並發讀寫永不見半套混版**、草稿含下架 SKU 的處理
+- [x] 4.1 `ConfigSnapshot`（frozen：catalog+運費+文案）+ `ConfigHolder`：單次指派替換、`get()` 取整個 snapshot（不可逐欄 re-read）
+- [x] 4.2 設定載入器：讀「商品/設定」分頁 → 嚴格驗證（正整數價、運費正數、10 SKU 齊全；SKU 集合須等於**種子主鍵集合**，不可變）
+- [x] 4.3 驗證失敗整批拒絕：沿用上一版好 snapshot + 回寫「系統狀態」告警格（時間+原因）
+- [x] 4.4 上架開關：下架 SKU 不入選購清單；**成立時草稿含已下架 SKU → 提示重選、不可 500**；既有訂單不受影響
+- [x] 4.5 YAML 降為種子/fallback：Sheet 不可用回退內建值，不中斷服務
+- [x] 4.6 **holder 注入接線**：`ConversationService`/`OrderService`/`PaymentService` 改持 holder；`handle_text`/`create_from_draft` 進入時取當輪 snapshot；`messages.py`(price_list/confirm_card)、`quote_order` 吃該 snapshot
+- [x] 4.7 重載排程：設定分頁降頻讀取（5 分鐘，與 60 秒 poll 解耦），poll I/O 包 `asyncio.to_thread`
+- [x] 4.8 測試：合法重載**新進對話拿到新價**（非只測 holder）、非法整批拒絕沿用舊值、SKU 改動被拒、改價不回溯舊單、**並發讀寫永不見半套混版**、草稿含下架 SKU 的處理
 
 ## 5. Phase B2 — 分頁結構 / 心跳 / 配額防護（可視性）
 

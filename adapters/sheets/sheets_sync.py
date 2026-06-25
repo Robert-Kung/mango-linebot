@@ -93,6 +93,48 @@ class SheetsSync:
         a1 = rowcol_to_a1(row, COL_INDEX[header] + 1)
         self._ws.update([[value]], a1, value_input_option="RAW")
 
+    def _read_tab_values(self, name: str) -> list[list[str]]:
+        return self._sh.worksheet(name).get_all_values()
+
+    def read_products_rows(self) -> list[dict]:
+        """讀「商品」分頁 → 每列 dict（SKU/規格/粒數/單價/上架）。分頁不存在則拋 WorksheetNotFound。"""
+        from .columns import PRODUCTS_WS_NAME
+
+        values = self._read_tab_values(PRODUCTS_WS_NAME)
+        if len(values) < 2:
+            return []
+        header = values[0]
+        idx = {h: i for i, h in enumerate(header)}
+        rows = []
+        for r in values[1:]:
+            if not any(c.strip() for c in r):
+                continue
+            rows.append({h: (r[i] if i < len(r) else "") for h, i in idx.items()})
+        return rows
+
+    def read_settings_kv(self) -> dict:
+        """讀「設定」分頁 → key→value dict。分頁不存在則拋 WorksheetNotFound。"""
+        from .columns import SETTINGS_WS_NAME
+
+        values = self._read_tab_values(SETTINGS_WS_NAME)
+        kv = {}
+        for r in values[1:]:
+            if len(r) >= 2 and r[0].strip():
+                kv[r[0].strip()] = r[1].strip()
+        return kv
+
+    def write_system_status(self, kv: dict) -> None:
+        """整頁重寫「系統狀態」分頁（系統全擁有）。"""
+        from .columns import SYSTEM_HEADERS, SYSTEM_WS_NAME
+
+        try:
+            ws = self._sh.worksheet(SYSTEM_WS_NAME)
+        except Exception:  # noqa: BLE001
+            ws = self._sh.add_worksheet(title=SYSTEM_WS_NAME, rows=20, cols=2)
+        rows = [SYSTEM_HEADERS] + [[k, str(v)] for k, v in kv.items()]
+        ws.clear()
+        ws.update(rows, "A1", value_input_option="RAW")
+
     def rebuild_picking_sheet(self, orders) -> None:
         """整頁重建「揀貨表」分頁（衍生彙總，系統全擁有）。"""
         rows = build_picking_rows(orders)

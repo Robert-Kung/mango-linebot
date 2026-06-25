@@ -46,23 +46,30 @@ def build_app() -> FastAPI:
     from services.order_service import OrderService
     from services.payment_service import PaymentService
 
+    from config.config_service import ConfigService
+    from config.holder import ConfigHolder, ConfigSnapshot
+
     settings = get_settings()
-    catalog = load_catalog()
+    seed = ConfigSnapshot(catalog=load_catalog())  # YAML 種子（SKU 主鍵真相 + fallback）
+    holder = ConfigHolder(seed)
     repo = SqliteRepository(settings.db_path)
     line_client = LineClient(settings.line_channel_access_token)
 
     sheets_sync = _maybe_build_sheets(settings)
-    orders = OrderService(repo, catalog, sheets_sync=sheets_sync)
+    config_service = ConfigService(holder, seed, sheets=sheets_sync)
+    config_service.reload()  # 啟動先嘗試套用試算表設定（失敗則沿用種子）
+
+    orders = OrderService(repo, holder, sheets_sync=sheets_sync)
     payments = PaymentService(repo, settings.bank_info_display, sheets_sync=sheets_sync)
     conversation = ConversationService(
-        repo, catalog, orders, payments,
+        repo, holder, orders, payments,
         profile=line_client.get_display_name,
         contact_info=settings.contact_info,
     )
     dispatcher = Dispatcher(conversation, line_client)
 
     app = create_app(settings=settings, dispatcher=dispatcher)
-    _maybe_start_poller(app, settings, repo, line_client, sheets_sync)
+    _maybe_start_poller(app, settings, repo, line_client, sheets_sync, config_service)
     return app
 
 
@@ -82,7 +89,7 @@ def _maybe_build_sheets(settings):
         return None
 
 
-def _maybe_start_poller(app, settings, repo, line_client, sheets_sync):
+def _maybe_start_poller(app, settings, repo, line_client, sheets_sync, config_service):
     if sheets_sync is None:
         return
     import asyncio
@@ -90,17 +97,28 @@ def _maybe_start_poller(app, settings, repo, line_client, sheets_sync):
     from services.shipping_notify import ShippingNotifier
 
     notifier = ShippingNotifier(repo, sheets_sync, line_client)
+    interval = settings.sheets_poll_interval_seconds
+    # 設定重載降頻（5 分鐘），與訂單 poll 解耦以省 API 配額
+    reload_every = max(1, (5 * 60) // max(interval, 1))
+
+    def _one_cycle(tick: int):
+        sheets_sync.poll_and_apply(repo, notifier)
+        sheets_sync.rebuild_picking_sheet(repo.list_for_picking())
+        if tick % reload_every == 0:
+            config_service.reload()
 
     @app.on_event("startup")
     async def _start_poll():
         async def loop():
+            tick = 0
             while True:
+                tick += 1
                 try:
-                    sheets_sync.poll_and_apply(repo, notifier)
-                    sheets_sync.rebuild_picking_sheet(repo.list_for_picking())
+                    # 同步 gspread I/O 丟到執行緒，不阻塞 event loop（webhook 接收）
+                    await asyncio.to_thread(_one_cycle, tick)
                 except Exception:  # noqa: BLE001
                     log.exception("Sheets poll 失敗")
-                await asyncio.sleep(settings.sheets_poll_interval_seconds)
+                await asyncio.sleep(interval)
 
         asyncio.create_task(loop())
 

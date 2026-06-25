@@ -62,6 +62,17 @@ def order_to_row(order: Order) -> list:
 PICKING_WS_NAME = "揀貨表"
 PICKING_HEADERS = ["規格", "粒數", "待出貨總箱數", "訂單數"]
 
+# 團隊擁有、系統唯讀的設定分頁
+PRODUCTS_WS_NAME = "商品"
+PRODUCTS_HEADERS = ["SKU", "規格", "粒數", "單價", "上架"]
+SETTINGS_WS_NAME = "設定"
+SETTINGS_HEADERS = ["項目", "值"]
+SYSTEM_WS_NAME = "系統狀態"
+SYSTEM_HEADERS = ["項目", "值"]
+# 設定分頁的鍵
+KEY_FEE_1 = "運費_1箱"
+KEY_FEE_2PLUS = "運費_2箱以上"
+
 # 尚未出貨、需揀貨的狀態
 PICKING_STATUSES = {
     OrderStatus.PENDING_PAYMENT,

@@ -5,12 +5,13 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Product:
-    """一個 SKU：規格 + 粒數級 + 單價。"""
+    """一個 SKU：規格 + 粒數級 + 單價 + 上架狀態。"""
 
     sku: str
     spec: str
     grade: str
     price: int
+    available: bool = True
 
     @property
     def display_name(self) -> str:
@@ -54,11 +55,17 @@ class Catalog:
         return product
 
     def by_spec(self, spec: str) -> list[Product]:
-        return [p for p in self._products if p.spec == spec]
+        """選購用：僅回上架品項。"""
+        return [p for p in self._products if p.spec == spec and p.available]
 
     def specs(self) -> list[str]:
+        """選購用：僅回有上架品項的規格。"""
         seen: list[str] = []
         for p in self._products:
-            if p.spec not in seen:
+            if p.available and p.spec not in seen:
                 seen.append(p.spec)
         return seen
+
+    def is_available(self, sku: str) -> bool:
+        p = self._by_sku.get(sku)
+        return bool(p and p.available)

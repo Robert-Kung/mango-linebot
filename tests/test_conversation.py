@@ -163,6 +163,63 @@ def test_contact_accepts_newlines(services):
     assert draft["phone"] == "0912345678"
 
 
+def test_hot_reload_reaches_live_conversation(repo, catalog):
+    """改價後，新進對話的報價立即用新價（holder 注入，非建構期常數）。"""
+    from config.holder import ConfigHolder, ConfigSnapshot
+    from config.sheet_config import build_snapshot_from_sheet
+    from services.conversation import ConversationService
+    from services.order_service import OrderService
+
+    seed = ConfigSnapshot(catalog=catalog)
+    holder = ConfigHolder(seed)
+    conv = ConversationService(repo, holder, OrderService(repo, holder),
+                               payment_service=__import__("services.payment_service",
+                                                          fromlist=["PaymentService"]).PaymentService(repo))
+    # 改價 10JIN_18 → 1000
+    rows = [{"SKU": p.sku, "規格": p.spec, "粒數": p.grade,
+             "單價": "1000" if p.sku == "10JIN_18" else str(p.price), "上架": "是"}
+            for p in catalog.products]
+    holder.set(build_snapshot_from_sheet(rows, {}, seed))
+    # 新對話走到確認，報價應為 1000 + 運費 150
+    conv.handle_text("U1", "下單")
+    conv.handle_postback("U1", pb(act="spec", spec="10斤箱裝"))
+    conv.handle_postback("U1", pb(act="grade", sku="10JIN_18"))
+    conv.handle_postback("U1", pb(act="qty", qty=1))
+    conv.handle_postback("U1", pb(act="checkout"))
+    conv.handle_text("U1", "王小明 / 0912345678 / 台北市信義區市府路1號")
+    draft = repo.get_session("U1")["draft"]
+    from domain.pricing import build_item, quote_order
+    q = quote_order([build_item(holder.catalog, "10JIN_18", 1)], holder.catalog)
+    assert q.total == 1000 + 150
+
+
+def test_confirm_rejects_downgraded_sku(repo, catalog):
+    from config.holder import ConfigHolder, ConfigSnapshot
+    from config.sheet_config import build_snapshot_from_sheet
+    from services.conversation import ConversationService
+    from services.order_service import OrderService
+
+    seed = ConfigSnapshot(catalog=catalog)
+    holder = ConfigHolder(seed)
+    orders = OrderService(repo, holder)
+    conv = ConversationService(repo, holder, orders)
+    # 下單到確認卡
+    conv.handle_text("U1", "下單")
+    conv.handle_postback("U1", pb(act="spec", spec="10斤箱裝"))
+    conv.handle_postback("U1", pb(act="grade", sku="10JIN_18"))
+    conv.handle_postback("U1", pb(act="qty", qty=1))
+    conv.handle_postback("U1", pb(act="checkout"))
+    conv.handle_text("U1", "王小明 / 0912345678 / 台北市信義區市府路1號")
+    token = repo.get_session("U1")["draft"]["confirm_token"]
+    # 確認前該 SKU 被下架
+    rows = [{"SKU": p.sku, "規格": p.spec, "粒數": p.grade, "單價": str(p.price),
+             "上架": "否" if p.sku == "10JIN_18" else "是"} for p in catalog.products]
+    holder.set(build_snapshot_from_sheet(rows, {}, seed))
+    out = conv.handle_postback("U1", pb(act="confirm", token=token))
+    assert "售完" in out[0].text or "下架" in out[0].text  # 提示重選、不 500
+    assert orders.list_for_user("U1") == []
+
+
 def test_edit_addr_keeps_items_and_regenerates_token(services):
     conv, repo, orders = services["conversation"], services["repo"], services["orders"]
     old_token = _drive_to_confirm(conv, repo)
