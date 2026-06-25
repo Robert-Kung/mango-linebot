@@ -28,11 +28,13 @@ def test_golden_path(services, line):
 
     # 2) 確認成立 → 付款提醒
     confirm_out = conv.handle_postback(user, pb(act="confirm", token=token))
-    assert "成立" in confirm_out[0].text
+    assert "成立" in confirm_out[0].alt_text  # 成功卡（Flex）
     order = orders.list_for_user(user)[0]
     expected_total = 950 + 380 + 250  # 兩箱運費 250
     assert order.total == expected_total
-    assert "玉山" in confirm_out[0].text  # 顯示匯款資訊
+    # 匯款資訊在成功卡 body 內
+    import json
+    assert "玉山" in json.dumps(confirm_out[0].bubble, ensure_ascii=False)
 
     # 3) 回報轉帳（帶 order_id，金額相符）
     rep = pay.begin_or_report(user, f"回報 {order.order_id} 54321 {expected_total}")

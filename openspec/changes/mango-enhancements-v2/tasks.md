@@ -2,24 +2,24 @@
 
 ## 1. Phase A — 圖文選單 Rich Menu
 
-- [ ] 1.1 新增 `act=faq`（運費說明，取自設定/種子值）與 `act=contact`（客服，文案）postback 處理
-- [ ] 1.2 LINE adapter：Rich Menu 建立/上傳/設預設的封裝（line-bot-sdk v3 RichMenu API）
-- [ ] 1.3 `scripts/setup_richmenu.py`：一鍵建立 6 格選單 + 上傳底圖 + 設為預設（含簡易底圖 fallback）
-- [ ] 1.4 測試：postback `faq`/`contact` 回覆內容；選單按鈕 data 對應既有動作
+- [x] 1.1 新增 `act=faq`（運費說明，取自設定/種子值）與 `act=contact`（客服，文案）postback 處理
+- [x] 1.2 LINE adapter：Rich Menu 建立/上傳/設預設的封裝（line-bot-sdk v3 RichMenu API）
+- [x] 1.3 `scripts/setup_richmenu.py`：一鍵建立 6 格選單 + 上傳底圖 + 設為預設（含簡易底圖 fallback）
+- [x] 1.4 測試：postback `faq`/`contact` 回覆內容；選單按鈕 data 對應既有動作
 
 ## 2. Phase A — 對帳輔助呈現（Sheets 設定）
 
-- [ ] 2.1 `setup_sheet.py` 擴充：主表條件式格式（系統備註含⚠️標紅、狀態=已回報標黃）
-- [ ] 2.2 `setup_sheet.py` 擴充：建立「待對帳」篩選檢視（狀態=已回報）
-- [ ] 2.3 文件：對帳工作流說明（docs）
+- [x] 2.1 `setup_sheet.py` 擴充：主表條件式格式（系統備註含⚠️標紅、狀態=已回報標黃）
+- [x] 2.2 `setup_sheet.py` 擴充：建立「待對帳」篩選檢視（狀態=已回報）
+- [x] 2.3 文件：對帳工作流說明（docs）
 
 ## 3. Phase A — 確認卡「修改」+ 下單成功卡片化
 
-- [ ] 3.1 確認卡新增「修改收件」「修改品項」按鈕（postback `act=edit_addr`/`act=edit_items`）
-- [ ] 3.2 conversation：CONFIRM 態接修改→回對應步驟、保留草稿其餘欄位、**重新核發 confirm token**（舊確認作廢）、重出確認卡
-- [ ] 3.3 品項編輯：可改數量/移除單項（購物車檢視）
-- [ ] 3.4 下單成功改 Flex：可複製匯款帳號區塊 + 「我已轉帳回報」按鈕（帳號未設顯示請洽客服）
-- [ ] 3.5 測試：修改地址/品項保留其餘欄位；**修改後舊 token 失效、新 token 可成單（防修改卡死/重複成單）**；成功卡一鍵回報進回報流程
+- [x] 3.1 確認卡新增「修改收件」「修改品項」按鈕（postback `act=edit_addr`/`act=edit_items`）
+- [x] 3.2 conversation：CONFIRM 態接修改→回對應步驟、保留草稿其餘欄位、**重新核發 confirm token**（舊確認作廢）、重出確認卡
+- [x] 3.3 品項編輯：可改數量/移除單項（購物車檢視）
+- [x] 3.4 下單成功改 Flex：可複製匯款帳號區塊 + 「我已轉帳回報」按鈕（帳號未設顯示請洽客服）
+- [x] 3.5 測試：修改地址/品項保留其餘欄位；**修改後舊 token 失效、新 token 可成單（防修改卡死/重複成單）**；成功卡一鍵回報進回報流程
 
 ## 4. Phase B1 — 設定讀取核心（sheet-config，e2e 主幹）
 

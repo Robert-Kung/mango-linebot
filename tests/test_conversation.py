@@ -20,7 +20,7 @@ def test_full_template_order(services):
     conv, repo, orders = services["conversation"], services["repo"], services["orders"]
     token = _drive_to_confirm(conv, repo)
     msgs = conv.handle_postback("U1", pb(act="confirm", token=token))
-    assert "成立" in msgs[0].text
+    assert "成立" in msgs[0].alt_text  # 成功卡（Flex）
     my = orders.list_for_user("U1")
     assert len(my) == 1
     assert my[0].status == OrderStatus.PENDING_PAYMENT
@@ -47,8 +47,8 @@ def test_duplicate_confirm_creates_one_order(services):
     token = _drive_to_confirm(conv, repo)
     first = conv.handle_postback("U1", pb(act="confirm", token=token))
     second = conv.handle_postback("U1", pb(act="confirm", token=token))
-    assert "成立" in first[0].text
-    assert "已經成立" in second[0].text or "處理過" in second[0].text
+    assert "成立" in first[0].alt_text  # 首次成功卡
+    assert "已經成立" in second[0].text or "處理過" in second[0].text  # 重複→純文字
     assert len(orders.list_for_user("U1")) == 1
 
 
@@ -125,6 +125,22 @@ def test_unexpected_text_midorder_keeps_progress(services):
     assert repo.get_session("U1")["step"] == "SELECT_GRADE"  # 進度保留
 
 
+def test_faq_and_contact_postbacks(services):
+    conv = services["conversation"]
+    faq = conv.handle_postback("U1", pb(act="faq"))[0].text
+    assert "運費" in faq and "150" in faq and "250" in faq
+    contact = conv.handle_postback("U1", pb(act="contact"))[0].text
+    assert "客服" in contact
+
+
+def test_contact_uses_configured_info(repo, catalog):
+    from services.conversation import ConversationService
+    from services.order_service import OrderService
+    conv = ConversationService(repo, catalog, OrderService(repo, catalog),
+                               contact_info="LINE @mango / 0912-000-000")
+    assert "0912-000-000" in conv.handle_text("U1", "客服")[0].text
+
+
 def test_menu_button_postbacks(services):
     conv = services["conversation"]
     assert "價目表" in conv.handle_postback("U1", pb(act="price"))[0].text
@@ -145,6 +161,52 @@ def test_contact_accepts_newlines(services):
     assert isinstance(out[0], FlexMessage)  # 分行也能進確認卡
     draft = repo.get_session("U1")["draft"]
     assert draft["phone"] == "0912345678"
+
+
+def test_edit_addr_keeps_items_and_regenerates_token(services):
+    conv, repo, orders = services["conversation"], services["repo"], services["orders"]
+    old_token = _drive_to_confirm(conv, repo)
+    # 在確認卡按「改收件」
+    conv.handle_postback("U1", pb(act="edit_addr"))
+    # 重填地址 → 新確認卡、新 token
+    conv.handle_text("U1", "王小明 / 0912345678 / 新北市板橋區文化路一段100號")
+    new_token = repo.get_session("U1")["draft"]["confirm_token"]
+    assert new_token != old_token
+    # 舊 token 不能成單（已作廢）
+    assert "已經成立" in conv.handle_postback("U1", pb(act="confirm", token=old_token))[0].text
+    assert orders.list_for_user("U1") == []
+    # 新 token 可成單，且品項保留
+    msgs = conv.handle_postback("U1", pb(act="confirm", token=new_token))
+    assert "成立" in msgs[0].alt_text
+    assert len(orders.list_for_user("U1")[0].items) == 1
+
+
+def test_edit_items_remove_then_reconfirm_keeps_address(services):
+    conv, repo, orders = services["conversation"], services["repo"], services["orders"]
+    # 兩品項到確認卡
+    conv.handle_text("U1", "下單")
+    conv.handle_postback("U1", pb(act="spec", spec="10斤箱裝"))
+    conv.handle_postback("U1", pb(act="grade", sku="10JIN_18"))
+    conv.handle_postback("U1", pb(act="qty", qty=1))
+    conv.handle_postback("U1", pb(act="add_more"))
+    conv.handle_postback("U1", pb(act="spec", spec="5斤禮盒裝"))
+    conv.handle_postback("U1", pb(act="grade", sku="5JIN_12"))
+    conv.handle_postback("U1", pb(act="qty", qty=1))
+    conv.handle_postback("U1", pb(act="checkout"))
+    conv.handle_text("U1", "王小明 / 0912345678 / 台北市信義區市府路1號")
+    # 改品項 → 移除第一項 → 完成
+    conv.handle_postback("U1", pb(act="edit_items"))
+    conv.handle_postback("U1", pb(act="remove_item", idx=0))
+    out = conv.handle_postback("U1", pb(act="done_edit"))
+    # 直接回確認卡（不需重問地址）
+    from adapters.line.messages import FlexMessage
+    assert isinstance(out[0], FlexMessage)
+    draft = repo.get_session("U1")["draft"]
+    assert len(draft["items"]) == 1
+    assert draft["address"] == "台北市信義區市府路1號"  # 地址保留
+    token = draft["confirm_token"]
+    conv.handle_postback("U1", pb(act="confirm", token=token))
+    assert len(orders.list_for_user("U1")[0].items) == 1
 
 
 def test_cancel_draft_creates_nothing(services):

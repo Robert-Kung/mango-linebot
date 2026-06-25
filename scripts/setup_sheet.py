@@ -50,6 +50,49 @@ def _set_status_dropdown(sh, ws) -> None:
     sh.batch_update({"requests": requests})
 
 
+def _col_letter(header: str) -> str:
+    return gspread.utils.rowcol_to_a1(2, COL_INDEX[header] + 1)[:-1]
+
+
+def _set_conditional_formats_and_filter(sh, ws) -> None:
+    """主表：金額待確認列標紅、已回報列標黃 + 「待對帳」篩選檢視。冪等（先清同類再加）。"""
+    meta = sh.fetch_sheet_metadata()
+    sm = next(s for s in meta["sheets"] if s["properties"]["sheetId"] == ws.id)
+    n_cf = len(sm.get("conditionalFormats", []))
+    note_col, status_col = _col_letter("系統備註"), _col_letter("狀態")
+    full_range = {"sheetId": ws.id, "startRowIndex": 1, "startColumnIndex": 0, "endColumnIndex": len(HEADERS)}
+
+    requests = [{"deleteConditionalFormatRule": {"index": 0, "sheetId": ws.id}} for _ in range(n_cf)]
+    requests.append({"addConditionalFormatRule": {"index": 0, "rule": {
+        "ranges": [full_range],
+        "booleanRule": {
+            "condition": {"type": "CUSTOM_FORMULA",
+                          "values": [{"userEnteredValue": f'=ISNUMBER(SEARCH("待確認",${note_col}2))'}]},
+            "format": {"backgroundColor": {"red": 0.98, "green": 0.80, "blue": 0.80}},
+        }}}})
+    requests.append({"addConditionalFormatRule": {"index": 1, "rule": {
+        "ranges": [full_range],
+        "booleanRule": {
+            "condition": {"type": "CUSTOM_FORMULA",
+                          "values": [{"userEnteredValue": f'=${status_col}2="已回報"'}]},
+            "format": {"backgroundColor": {"red": 1.0, "green": 0.95, "blue": 0.75}},
+        }}}})
+
+    for fv in sm.get("filterViews", []):
+        if fv.get("title") == "待對帳":
+            requests.append({"deleteFilterView": {"filterId": fv["filterViewId"]}})
+    requests.append({"addFilterView": {"filter": {
+        "title": "待對帳",
+        "range": {"sheetId": ws.id, "startRowIndex": 0, "startColumnIndex": 0, "endColumnIndex": len(HEADERS)},
+        "filterSpecs": [{
+            "filterCriteria": {"condition": {"type": "TEXT_EQ",
+                                             "values": [{"userEnteredValue": "已回報"}]}},
+            "columnIndex": COL_INDEX["狀態"],
+        }],
+    }}})
+    sh.batch_update({"requests": requests})
+
+
 def main() -> int:
     s = get_settings()
     if not s.google_sheet_id:
@@ -76,6 +119,9 @@ def main() -> int:
         print(f"✓ 已建立「{PICKING_WS_NAME}」分頁")
     pick_ws.update([PICKING_HEADERS], "A1")
     print(f"✓ 揀貨表表頭已設（{len(PICKING_HEADERS)} 欄）")
+
+    _set_conditional_formats_and_filter(sh, main_ws)
+    print("✓ 對帳呈現：金額待確認列標紅、已回報列標黃 + 「待對帳」篩選檢視")
 
     print("\n🎉 試算表設定完成，可開始營運。")
     return 0

@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     # 匯款資訊（後補；空 → 付款指示顯示「請洽客服」）
     bank_info: str = ""
 
+    # 客服聯絡方式（空 → 回覆會請真人客服聯繫）
+    contact_info: str = ""
+
     # 對外
     app_port: int = 8000
     public_base_url: str = ""

@@ -55,7 +55,9 @@ def build_app() -> FastAPI:
     orders = OrderService(repo, catalog, sheets_sync=sheets_sync)
     payments = PaymentService(repo, settings.bank_info_display, sheets_sync=sheets_sync)
     conversation = ConversationService(
-        repo, catalog, orders, payments, profile=line_client.get_display_name
+        repo, catalog, orders, payments,
+        profile=line_client.get_display_name,
+        contact_info=settings.contact_info,
     )
     dispatcher = Dispatcher(conversation, line_client)
 

@@ -6,6 +6,7 @@ google-auth==2.37.0
 pydantic==2.10.4
 pydantic-settings==2.7.1
 PyYAML==6.0.2
+Pillow==11.0.0
 # anthropic 留 Phase 2（LLM fallback），MVP 純模板不需
 
 # dev/test

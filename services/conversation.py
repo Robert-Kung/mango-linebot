@@ -15,6 +15,7 @@ INPUT_QTY = "INPUT_QTY"
 ADD_MORE = "ADD_MORE"
 INPUT_CONTACT = "INPUT_CONTACT"
 CONFIRM = "CONFIRM"
+EDIT_ITEMS = "EDIT_ITEMS"
 
 MAX_QTY = 99
 
@@ -22,6 +23,8 @@ _START_WORDS = {"下單", "我要下單", "訂購", "買芒果"}
 _PRICE_WORDS = {"價目表", "看商品", "商品", "價格", "menu"}
 _QUERY_WORDS = {"查訂單", "我的訂單", "訂單查詢"}
 _PAY_WORDS = {"回報", "我轉帳了", "轉帳回報", "付款回報"}
+_FAQ_WORDS = {"運費", "運費說明", "運費多少"}
+_CONTACT_WORDS = {"客服", "找客服", "聯絡客服", "聯絡"}
 
 
 def _parse_data(data: str) -> dict:
@@ -31,12 +34,14 @@ def _parse_data(data: str) -> dict:
 class ConversationService:
     """下單對話狀態機（模板為主）。回傳 OutgoingMessage 清單，副作用經注入服務。"""
 
-    def __init__(self, repo, catalog, order_service, payment_service=None, profile=None):
+    def __init__(self, repo, catalog, order_service, payment_service=None, profile=None,
+                 contact_info=""):
         self.repo = repo
         self.catalog = catalog
         self.orders = order_service
         self.payments = payment_service
         self.profile = profile  # callable(user_id) -> LINE 顯示名稱；可為 None
+        self.contact_info = contact_info
 
     # ---- 入口 ----
 
@@ -47,6 +52,10 @@ class ConversationService:
             return [M.price_list(self.catalog)]
         if text in _QUERY_WORDS:
             return self._list_orders(user_id)
+        if text in _FAQ_WORDS:
+            return [M.faq_message(self.catalog)]
+        if text in _CONTACT_WORDS:
+            return [M.contact_message(self.contact_info)]
         if text in _START_WORDS:
             return self._start(user_id)
         if text.startswith("取消"):
@@ -77,6 +86,9 @@ class ConversationService:
             return [M.spec_quick_reply()]
         if step == ADD_MORE:
             return [M.TextMessage("請選擇要再加一項或去結帳 🙂"), M.add_more_quick_reply()]
+        if step == EDIT_ITEMS:
+            items = [build_item(self.catalog, it["sku"], it["qty"]) for it in sess["draft"]["items"]]
+            return [M.TextMessage("請用卡片上的按鈕修改品項 🙂"), M.cart_view(items)]
 
         # 閒置且看不懂 → 給歡迎介紹與選單，不直接進下單
         return [M.welcome_message()]
@@ -94,6 +106,10 @@ class ConversationService:
             if self.payments:
                 return self.payments.begin_or_report(user_id, "回報")
             return [M.TextMessage("付款回報功能尚未啟用，請洽客服。")]
+        if act == "faq":
+            return [M.faq_message(self.catalog)]
+        if act == "contact":
+            return [M.contact_message(self.contact_info)]
         if act == "spec":
             return self._select_spec(user_id, d["spec"])
         if act == "grade":
@@ -106,6 +122,14 @@ class ConversationService:
             return self._checkout(user_id)
         if act == "confirm":
             return self._confirm(user_id, d.get("token", ""))
+        if act == "edit_addr":
+            return self._edit_addr(user_id)
+        if act == "edit_items":
+            return self._edit_items(user_id)
+        if act == "remove_item":
+            return self._remove_item(user_id, int(d.get("idx", -1)))
+        if act == "done_edit":
+            return self._checkout(user_id)
         if act == "cancel_draft":
             self.repo.clear_session(user_id)
             return [M.TextMessage("已取消，未建立訂單。需要重新下單再跟我說「下單」。")]
@@ -167,7 +191,11 @@ class ConversationService:
         sess = self.repo.get_session(user_id)
         if not sess or not sess["draft"].get("items"):
             return [M.TextMessage("購物車是空的，先選購吧。"), M.spec_quick_reply()]
-        self.repo.save_session(user_id, INPUT_CONTACT, sess["draft"])
+        draft = sess["draft"]
+        # 已有收件資訊（修改品項後回來）→ 直接重出確認卡（新 token）；否則先問收件
+        if all(draft.get(k) for k in ("customer_name", "phone", "address")):
+            return [self._show_confirm(user_id, draft)]
+        self.repo.save_session(user_id, INPUT_CONTACT, draft)
         return [M.contact_prompt()]
 
     def _input_contact(self, user_id: str, sess: dict, text: str) -> list:
@@ -185,22 +213,55 @@ class ConversationService:
 
         draft = sess["draft"]
         draft.update({"customer_name": name, "phone": digits, "address": address})
+        return [self._show_confirm(user_id, draft)]
+
+    def _show_confirm(self, user_id: str, draft: dict):
+        """核發新的一次性 token 並出確認卡（下單與修改後都走這裡）。"""
         draft["confirm_token"] = secrets.token_hex(8)
         self.repo.save_session(user_id, CONFIRM, draft)
-
         items = [build_item(self.catalog, it["sku"], it["qty"]) for it in draft["items"]]
         q = quote_order(items, self.catalog)
-        card = M.confirm_card(
+        return M.confirm_card(
             items=items,
             shipping_fee=q.shipping_fee,
             total=q.total,
             boxes=q.boxes,
-            customer_name=name,
-            phone=digits,
-            address=address,
+            customer_name=draft["customer_name"],
+            phone=draft["phone"],
+            address=draft["address"],
             token=draft["confirm_token"],
         )
-        return [card]
+
+    # ---- 修改草稿 ----
+
+    def _edit_addr(self, user_id: str) -> list:
+        sess = self.repo.get_session(user_id)
+        if not sess:
+            return self._start(user_id)
+        self.repo.save_session(user_id, INPUT_CONTACT, sess["draft"])
+        return [M.TextMessage("好的，請重新輸入收件資訊："), M.contact_prompt()]
+
+    def _edit_items(self, user_id: str) -> list:
+        sess = self.repo.get_session(user_id)
+        if not sess or not sess["draft"].get("items"):
+            return self._start(user_id)
+        self.repo.save_session(user_id, EDIT_ITEMS, sess["draft"])
+        items = [build_item(self.catalog, it["sku"], it["qty"]) for it in sess["draft"]["items"]]
+        return [M.cart_view(items)]
+
+    def _remove_item(self, user_id: str, idx: int) -> list:
+        sess = self.repo.get_session(user_id)
+        if not sess:
+            return self._start(user_id)
+        draft = sess["draft"]
+        if 0 <= idx < len(draft["items"]):
+            draft["items"].pop(idx)
+        if not draft["items"]:
+            self.repo.save_session(user_id, SELECT_SPEC, draft)
+            return [M.TextMessage("品項已全部移除，請重新選購。"), M.spec_quick_reply()]
+        self.repo.save_session(user_id, EDIT_ITEMS, draft)
+        items = [build_item(self.catalog, it["sku"], it["qty"]) for it in draft["items"]]
+        return [M.cart_view(items)]
 
     def _confirm(self, user_id: str, token: str) -> list:
         # 原子消費 token：重複點擊 / 逾時重送同 postback → 取不到草稿，不重複成單
@@ -211,13 +272,7 @@ class ConversationService:
             draft["line_display_name"] = self.profile(user_id)
         order = self.orders.create_from_draft(user_id, draft)
         bank = self.payments.bank_info_display if self.payments else "請洽客服"
-        msg = (
-            f"✅ 訂單 {order.order_id} 成立！\n"
-            f"合計 ${order.total}（含運費 ${order.shipping_fee}）\n\n"
-            f"請匯款至：{bank}\n"
-            f"完成後輸入「回報」並提供轉帳末五碼與金額，我們會儘快對帳。"
-        )
-        return [M.TextMessage(msg)]
+        return [M.success_card(order.order_id, order.total, order.shipping_fee, bank)]
 
     # ---- 查詢 / 取消 ----
 

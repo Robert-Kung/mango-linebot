@@ -121,6 +121,24 @@ def welcome_message() -> TextMessage:
     )
 
 
+def faq_message(catalog: Catalog) -> TextMessage:
+    s = catalog.shipping
+    fee1 = s.fee_by_boxes.get(1)
+    return TextMessage(
+        "🚚 運費說明（宅配，依同一收件地址總箱數）：\n"
+        f"・1 箱：${fee1}\n"
+        f"・2 箱（含）以上：一律 ${s.fee_2plus}\n"
+        "每個品項數量 1 算 1 箱；多項可併同址計箱。",
+        main_menu_buttons(),
+    )
+
+
+def contact_message(contact_info: str = "") -> TextMessage:
+    if contact_info.strip():
+        return TextMessage(f"☎️ 客服聯絡方式：\n{contact_info.strip()}")
+    return TextMessage("☎️ 已收到，我們會請真人客服盡快與你聯繫，謝謝！")
+
+
 def price_list(catalog: Catalog) -> TextMessage:
     lines = ["🥭 芒果價目表", "─────────"]
     for spec in catalog.specs():
@@ -186,7 +204,7 @@ def confirm_card(
         },
         "footer": {
             "type": "box",
-            "layout": "horizontal",
+            "layout": "vertical",
             "spacing": "sm",
             "contents": [
                 {
@@ -201,8 +219,35 @@ def confirm_card(
                     },
                 },
                 {
+                    "type": "box",
+                    "layout": "horizontal",
+                    "spacing": "sm",
+                    "contents": [
+                        {
+                            "type": "button",
+                            "style": "secondary",
+                            "action": {
+                                "type": "postback",
+                                "label": "✏️ 改收件",
+                                "data": pb(act="edit_addr"),
+                                "displayText": "修改收件資訊",
+                            },
+                        },
+                        {
+                            "type": "button",
+                            "style": "secondary",
+                            "action": {
+                                "type": "postback",
+                                "label": "📦 改品項",
+                                "data": pb(act="edit_items"),
+                                "displayText": "修改品項",
+                            },
+                        },
+                    ],
+                },
+                {
                     "type": "button",
-                    "style": "secondary",
+                    "style": "link",
                     "action": {
                         "type": "postback",
                         "label": "❌ 取消",
@@ -214,6 +259,107 @@ def confirm_card(
         },
     }
     return FlexMessage(alt_text=f"訂單確認 合計 ${total}", bubble=bubble)
+
+
+def success_card(order_id: str, total: int, shipping_fee: int, bank_info: str) -> FlexMessage:
+    """下單成功卡：可長按複製的匯款帳號 + 一鍵回報。"""
+    bubble = {
+        "type": "bubble",
+        "body": {
+            "type": "box",
+            "layout": "vertical",
+            "spacing": "sm",
+            "contents": [
+                {"type": "text", "text": "✅ 訂單成立", "weight": "bold", "size": "lg", "color": "#2E7D32"},
+                _kv_row("訂單編號", order_id),
+                _kv_row("合計（含運）", f"${total}", bold=True),
+                {"type": "separator", "margin": "md"},
+                {"type": "text", "text": "匯款帳號（可長按複製）", "size": "sm", "color": "#555555"},
+                {"type": "text", "text": bank_info, "size": "md", "weight": "bold", "wrap": True},
+                {"type": "text", "text": "完成轉帳後請點下方回報末五碼與金額 🙏",
+                 "size": "xs", "color": "#888888", "wrap": True, "margin": "md"},
+            ],
+        },
+        "footer": {
+            "type": "box",
+            "layout": "vertical",
+            "contents": [
+                {
+                    "type": "button",
+                    "style": "primary",
+                    "color": "#E8A33D",
+                    "action": {
+                        "type": "postback",
+                        "label": "💸 我已轉帳回報",
+                        "data": pb(act="report"),
+                        "displayText": "回報轉帳",
+                    },
+                }
+            ],
+        },
+    }
+    return FlexMessage(alt_text=f"訂單 {order_id} 成立，合計 ${total}", bubble=bubble)
+
+
+def cart_view(items: list[OrderItem]) -> FlexMessage:
+    """購物車檢視：列出品項 + 各項移除鈕 + 加一項/完成。"""
+    rows = []
+    for idx, i in enumerate(items):
+        rows.append({
+            "type": "box",
+            "layout": "horizontal",
+            "spacing": "sm",
+            "contents": [
+                {"type": "text", "text": f"{i.display_name} ×{i.qty}", "size": "sm", "flex": 6, "wrap": True},
+                {"type": "text", "text": f"${i.subtotal}", "size": "sm", "align": "end", "flex": 2},
+                {
+                    "type": "button",
+                    "style": "link",
+                    "height": "sm",
+                    "flex": 2,
+                    "action": {
+                        "type": "postback",
+                        "label": "移除",
+                        "data": pb(act="remove_item", idx=idx),
+                        "displayText": f"移除 {i.display_name}",
+                    },
+                },
+            ],
+        })
+    bubble = {
+        "type": "bubble",
+        "body": {
+            "type": "box",
+            "layout": "vertical",
+            "spacing": "sm",
+            "contents": [
+                {"type": "text", "text": "📦 修改品項", "weight": "bold", "size": "lg"},
+                {"type": "separator", "margin": "md"},
+                *rows,
+            ],
+        },
+        "footer": {
+            "type": "box",
+            "layout": "horizontal",
+            "spacing": "sm",
+            "contents": [
+                {
+                    "type": "button",
+                    "style": "secondary",
+                    "action": {"type": "postback", "label": "➕ 加一項", "data": pb(act="add_more"),
+                               "displayText": "再加一項"},
+                },
+                {
+                    "type": "button",
+                    "style": "primary",
+                    "color": "#E8A33D",
+                    "action": {"type": "postback", "label": "✅ 完成", "data": pb(act="done_edit"),
+                               "displayText": "完成修改"},
+                },
+            ],
+        },
+    }
+    return FlexMessage(alt_text="修改品項", bubble=bubble)
 
 
 def order_summary(order) -> str:
