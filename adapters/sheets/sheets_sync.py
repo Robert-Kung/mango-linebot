@@ -136,8 +136,11 @@ class SheetsSync:
         ws.update(rows, "A1", value_input_option="RAW")
 
     def rebuild_picking_sheet(self, orders) -> None:
-        """整頁重建「揀貨表」分頁（衍生彙總，系統全擁有）。"""
+        """整頁重建「揀貨表」分頁（衍生彙總，系統全擁有）。內容無變動則略過寫入（省配額）。"""
         rows = build_picking_rows(orders)
+        sig = repr(rows)
+        if sig == getattr(self, "_last_picking_sig", None):
+            return  # 與上輪相同 → 不重寫
         try:
             ws = self._sh.worksheet(PICKING_WS_NAME)
         except Exception:  # noqa: BLE001 — 分頁不存在則建立
@@ -146,6 +149,7 @@ class SheetsSync:
             )
         ws.clear()
         ws.update(rows, "A1", value_input_option="RAW")
+        self._last_picking_sig = sig
 
     def poll_and_apply(self, repo, notifier) -> int:
         """讀全部列，依 order_id 回寫 DB / 觸發出貨通知。回傳處理筆數。

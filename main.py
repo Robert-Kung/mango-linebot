@@ -102,10 +102,31 @@ def _maybe_start_poller(app, settings, repo, line_client, sheets_sync, config_se
     reload_every = max(1, (5 * 60) // max(interval, 1))
 
     def _one_cycle(tick: int):
-        sheets_sync.poll_and_apply(repo, notifier)
+        applied = sheets_sync.poll_and_apply(repo, notifier)
         sheets_sync.rebuild_picking_sheet(repo.list_for_picking())
+        # 設定重載 + 心跳同步降頻（5 分鐘一次），避免每輪固定寫入吃配額
         if tick % reload_every == 0:
             config_service.reload()
+            _write_heartbeat(repo, sheets_sync, config_service, applied)
+
+    def _write_heartbeat(repo, sheets, config_service, applied):
+        from datetime import datetime
+
+        from adapters.db.order_id import TZ
+        from domain.status import OrderStatus
+
+        pending_resend = sum(
+            1 for o in repo.list_by_status(OrderStatus.SHIPPED) if not o.shipped_notified_at
+        )
+        try:
+            sheets.write_system_status({
+                "最後同步成功": datetime.now(TZ).strftime("%Y-%m-%d %H:%M:%S"),
+                "本輪處理筆數": applied,
+                "待補送出貨通知": pending_resend,
+                "設定狀態": config_service.last_status,
+            })
+        except Exception:  # noqa: BLE001
+            log.warning("寫系統狀態失敗")
 
     @app.on_event("startup")
     async def _start_poll():

@@ -16,7 +16,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import gspread
 from google.oauth2.service_account import Credentials
 
-from adapters.sheets.columns import COL_INDEX, HEADERS, PICKING_HEADERS, PICKING_WS_NAME
+from adapters.sheets.columns import (
+    COL_INDEX,
+    HEADERS,
+    KEY_FEE_1,
+    KEY_FEE_2PLUS,
+    PICKING_HEADERS,
+    PICKING_WS_NAME,
+    PRODUCTS_HEADERS,
+    PRODUCTS_WS_NAME,
+    SETTINGS_HEADERS,
+    SETTINGS_WS_NAME,
+    SYSTEM_HEADERS,
+    SYSTEM_WS_NAME,
+)
+from config.catalog import load_catalog
 from config.settings import get_settings
 from domain.status import SHEET_STATUS_TO_ENUM
 
@@ -93,6 +107,76 @@ def _set_conditional_formats_and_filter(sh, ws) -> None:
     sh.batch_update({"requests": requests})
 
 
+def _get_or_create(sh, title: str, cols: int):
+    import gspread
+
+    try:
+        return sh.worksheet(title), False
+    except gspread.WorksheetNotFound:
+        return sh.add_worksheet(title=title, rows=50, cols=cols), True
+
+
+def _ensure_config_tabs(sh) -> None:
+    """建立並預填團隊擁有的「商品/設定」分頁與系統擁有的「系統狀態」分頁。
+
+    預填只在分頁為空時進行 → 重跑不覆蓋團隊已改的價格。
+    """
+    catalog = load_catalog()
+
+    # 商品分頁
+    pw, _ = _get_or_create(sh, PRODUCTS_WS_NAME, len(PRODUCTS_HEADERS))
+    if len(pw.get_all_values()) <= 1:  # 只有表頭或空 → 預填現值
+        rows = [PRODUCTS_HEADERS] + [
+            [p.sku, p.spec, p.grade, p.price, "是"] for p in catalog.products
+        ]
+        pw.clear()
+        pw.update(rows, "A1", value_input_option="RAW")
+        print(f"✓ 「{PRODUCTS_WS_NAME}」分頁已建立並預填 {len(catalog.products)} SKU")
+    else:
+        pw.update([PRODUCTS_HEADERS], "A1")  # 僅確保表頭，不動資料
+        print(f"• 「{PRODUCTS_WS_NAME}」分頁已有資料，保留（僅確保表頭）")
+
+    # 設定分頁
+    sw, _ = _get_or_create(sh, SETTINGS_WS_NAME, len(SETTINGS_HEADERS))
+    if len(sw.get_all_values()) <= 1:
+        rows = [
+            SETTINGS_HEADERS,
+            [KEY_FEE_1, catalog.shipping.fee_by_boxes[1]],
+            [KEY_FEE_2PLUS, catalog.shipping.fee_2plus],
+        ]
+        sw.clear()
+        sw.update(rows, "A1", value_input_option="RAW")
+        print(f"✓ 「{SETTINGS_WS_NAME}」分頁已建立並預填運費")
+    else:
+        sw.update([SETTINGS_HEADERS], "A1")
+        print(f"• 「{SETTINGS_WS_NAME}」分頁已有資料，保留")
+
+    # 系統狀態分頁（系統寫，建頭即可）
+    yw, _ = _get_or_create(sh, SYSTEM_WS_NAME, len(SYSTEM_HEADERS))
+    yw.update([SYSTEM_HEADERS], "A1")
+    print(f"✓ 「{SYSTEM_WS_NAME}」分頁就緒")
+
+    _protect_keys(sh, pw)
+
+
+def _protect_keys(sh, products_ws) -> None:
+    """對商品分頁 SKU 欄加保護（警告式防呆）。失敗只告警不阻斷。"""
+    try:
+        meta = sh.fetch_sheet_metadata()
+        sm = next(s for s in meta["sheets"] if s["properties"]["sheetId"] == products_ws.id)
+        titles = {p.get("description") for p in sm.get("protectedRanges", [])}
+        if "SKU 主鍵（請勿更動）" in titles:
+            return
+        sh.batch_update({"requests": [{"addProtectedRange": {"protectedRange": {
+            "range": {"sheetId": products_ws.id, "startColumnIndex": 0, "endColumnIndex": 1},
+            "description": "SKU 主鍵（請勿更動）",
+            "warningOnly": True,
+        }}}]})
+        print("✓ 商品分頁 SKU 欄已加保護（警告式）")
+    except Exception as e:  # noqa: BLE001 — 防呆非必要，失敗不阻斷
+        print(f"• SKU 欄保護設定略過（{type(e).__name__}），程式端驗證仍會擋非法 SKU")
+
+
 def main() -> int:
     s = get_settings()
     if not s.google_sheet_id:
@@ -122,6 +206,8 @@ def main() -> int:
 
     _set_conditional_formats_and_filter(sh, main_ws)
     print("✓ 對帳呈現：金額待確認列標紅、已回報列標黃 + 「待對帳」篩選檢視")
+
+    _ensure_config_tabs(sh)
 
     print("\n🎉 試算表設定完成，可開始營運。")
     return 0
