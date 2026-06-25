@@ -57,7 +57,7 @@
 - [x] 9.1 Dockerfile + docker-compose 完整化（app + cloudflared）、金鑰唯讀掛載、SQLite volume
 - [x] 9.2 部署文件：建 LINE Channel（重設）、Cloudflare Tunnel、共用試算表給 SA、設 webhook URL
 - [x] 9.3 .gitignore 核對（金鑰/.env/DB 未進版控）
-- [ ] 9.4 `scripts/setup_sheet.py` 一鍵設定：主表/揀貨表表頭 + 狀態欄資料驗證下拉（免手動點選單）
+- [x] 9.4 `scripts/setup_sheet.py` 一鍵設定：主表/揀貨表表頭 + 狀態欄資料驗證下拉（免手動點選單）
 
 ## 10. 驗收
 

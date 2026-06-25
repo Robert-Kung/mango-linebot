@@ -88,7 +88,10 @@ class SheetsSync:
             self._set_cell(row, "系統備註", note)
 
     def _set_cell(self, row: int, header: str, value) -> None:
-        self._ws.update_cell(row, COL_INDEX[header] + 1, value, value_input_option="RAW")
+        from gspread.utils import rowcol_to_a1
+
+        a1 = rowcol_to_a1(row, COL_INDEX[header] + 1)
+        self._ws.update([[value]], a1, value_input_option="RAW")
 
     def rebuild_picking_sheet(self, orders) -> None:
         """整頁重建「揀貨表」分頁（衍生彙總，系統全擁有）。"""
