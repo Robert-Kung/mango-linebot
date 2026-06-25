@@ -1,11 +1,11 @@
 ## ADDED Requirements
 
 ### Requirement: 訂單資料與編號
-系統 SHALL 為每筆成立訂單產生可讀編號，並保存收件資訊、品項明細（含單價與小計）、運費、總額、狀態與時間戳。未確認草稿 MUST NOT 進入正式訂單儲存。
+系統 SHALL 為每筆成立訂單產生可讀編號，並保存收件資訊、品項明細（含單價與小計）、運費、總額、狀態、時間戳，以及下單者的 LINE 顯示名稱（供人工辨識帳號）。未確認草稿 MUST NOT 進入正式訂單儲存。
 
 #### Scenario: 成立後落地
 - **WHEN** 訂單經確認卡成立
-- **THEN** 系統產生唯一訂單編號並完整保存上述欄位
+- **THEN** 系統產生唯一訂單編號並完整保存上述欄位（含下單者 LINE 顯示名稱，查不到時留空）
 
 ### Requirement: 訂單狀態流轉
 系統 SHALL 依下列狀態流轉訂單：draft → pending_payment → paid_reported → paid → shipped → done，並允許 cancelled。狀態轉移 MUST 只允許合法路徑。
