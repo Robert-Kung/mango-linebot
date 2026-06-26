@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<style>
+  :root{
+    --mango:#E8A33D; --mango-deep:#D98324; --mango-dark:#B5731A;
+    --peach:#F79CB3; --peach-soft:#FBC9D6;
+    --cream:#FFF8EC; --cream-2:#FDEFD6;
+    --ink:#6E4A1E;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:2500px;height:1686px;overflow:hidden}
+  body{
+    font-family:'Noto Sans CJK TC','Noto Sans TC',sans-serif;
+    background:var(--cream);
+  }
+  .grid{
+    width:2500px;height:1686px;
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    grid-template-rows:repeat(2,1fr);
+    gap:6px;
+    background:var(--mango-deep);      /* 縫隙＝格線 */
+  }
+  .cell{
+    position:relative;
+    display:flex;flex-direction:column;
+    align-items:center;justify-content:center;
+    gap:46px;
+    background:
+      radial-gradient(120% 90% at 50% 0%, var(--cream) 0%, var(--cream-2) 100%);
+    overflow:hidden;
+  }
+  /* 點綴：右下角大芒果剪影，低調 */
+  .cell::after{
+    content:"";position:absolute;right:-70px;bottom:-90px;
+    width:300px;height:340px;border-radius:50% 50% 48% 52%/58% 58% 42% 42%;
+    background:var(--peach-soft);opacity:.30;transform:rotate(-18deg);
+  }
+  .icon{
+    width:230px;height:230px;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;
+    font-size:128px;line-height:1;
+    background:#fff;
+    box-shadow:0 14px 0 rgba(181,115,26,.18), inset 0 0 0 8px var(--cream-2);
+    z-index:1;
+  }
+  .label{
+    font-size:104px;font-weight:900;letter-spacing:.06em;
+    color:var(--ink);z-index:1;text-shadow:0 2px 0 #fff;
+  }
+  /* 主視覺：立即下單 */
+  .hero{
+    background:
+      radial-gradient(120% 120% at 30% 10%, var(--mango) 0%, var(--mango-deep) 60%, var(--mango-dark) 100%);
+  }
+  .hero::after{background:#fff;opacity:.12}
+  .hero .icon{background:#fff;box-shadow:0 16px 0 rgba(0,0,0,.12)}
+  .hero .label{color:#fff;text-shadow:0 3px 0 rgba(0,0,0,.18)}
+  .hero .brand{
+    position:absolute;top:54px;left:0;right:0;text-align:center;
+    font-size:46px;font-weight:800;letter-spacing:.3em;color:rgba(255,255,255,.92);
+    z-index:1;
+  }
+  .sub{font-size:40px;font-weight:700;color:var(--mango-dark);opacity:.75;z-index:1;margin-top:-22px}
+  .hero .sub{color:rgba(255,255,255,.85);opacity:.95}
+</style>
+</head>
+<body>
+  <div class="grid">
+    <div class="cell hero">
+      <div class="brand">🥭 芒 果 狗</div>
+      <div class="icon">🛒</div>
+      <div class="label">立即下單</div>
+      <div class="sub">新鮮直送・現在開團</div>
+    </div>
+    <div class="cell">
+      <div class="icon">📋</div>
+      <div class="label">價目表</div>
+      <div class="sub">規格・粒數・價格</div>
+    </div>
+    <div class="cell">
+      <div class="icon">🔍</div>
+      <div class="label">查訂單</div>
+      <div class="sub">追蹤你的訂單</div>
+    </div>
+    <div class="cell">
+      <div class="icon">💸</div>
+      <div class="label">回報轉帳</div>
+      <div class="sub">末五碼＋金額</div>
+    </div>
+    <div class="cell">
+      <div class="icon">🚚</div>
+      <div class="label">運費說明</div>
+      <div class="sub">宅配・依箱數</div>
+    </div>
+    <div class="cell">
+      <div class="icon">💬</div>
+      <div class="label">客服</div>
+      <div class="sub">真人為你服務</div>
+    </div>
+  </div>
+</body>
+</html>
