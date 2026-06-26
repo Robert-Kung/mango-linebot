@@ -56,6 +56,12 @@ class RichMenuManager:
         with ApiClient(self._config) as api_client:
             api = MessagingApi(api_client)
             blob = MessagingApiBlob(api_client)
+            # 先刪既有選單，避免重複 setup 累積孤兒選單（冪等）
+            try:
+                for m in api.get_rich_menu_list().richmenus:
+                    api.delete_rich_menu(m.rich_menu_id)
+            except Exception:  # noqa: BLE001 — 清理失敗不阻斷建立
+                pass
             rich_menu_id = api.create_rich_menu(
                 RichMenuRequest.from_dict(build_menu_dict())
             ).rich_menu_id

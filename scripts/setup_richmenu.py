@@ -19,20 +19,50 @@ DEFAULT_IMG = ROOT / "scripts" / "assets" / "richmenu.png"
 _COL_X = [0, 833, 1667]
 _COL_W = [833, 834, 833]
 _ROW_Y = [0, 843]
+_ROW_H = 843
+
+# 純文字標籤（無 emoji，內建/CJK 字型可正常渲染）；找不到 CJK 字型時用英文
+_LABELS_ZH = ["立即下單", "價目表", "查訂單", "回報轉帳", "運費說明", "客服"]
+_LABELS_EN = ["ORDER", "PRICE", "MY ORDERS", "REPORT", "SHIPPING", "SUPPORT"]
+_CJK_FONTS = [
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/opentype/noto/NotoSerifCJK-Bold.ttc",
+    "/System/Library/Fonts/PingFang.ttc",
+]
+
+
+def _load_font(size: int):
+    from PIL import ImageFont
+
+    for p in _CJK_FONTS:
+        if Path(p).exists():
+            try:
+                return ImageFont.truetype(p, size), True  # CJK 可用
+            except Exception:  # noqa: BLE001
+                pass
+    try:
+        return ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", size), False
+    except Exception:  # noqa: BLE001
+        return ImageFont.load_default(), False
 
 
 def generate_placeholder(path: Path) -> None:
-    """用 Pillow 畫一張 2x3 標籤底圖，供尚無設計稿時測試。"""
+    """用 Pillow 畫一張 2x3 中文標籤底圖（找到 CJK 字型則中文，否則英文），供尚無設計稿時測試。"""
     from PIL import Image, ImageDraw
 
     path.parent.mkdir(parents=True, exist_ok=True)
     img = Image.new("RGB", (MENU_WIDTH, MENU_HEIGHT), "#FFF8E7")
     d = ImageDraw.Draw(img)
-    for col, row, label, _ in CELLS:
+    font, cjk = _load_font(120)
+    labels = _LABELS_ZH if cjk else _LABELS_EN
+    for i, (col, row, _, _) in enumerate(CELLS):
         x, y, w = _COL_X[col], _ROW_Y[row], _COL_W[col]
-        d.rectangle([x + 8, y + 8, x + w - 8, y + 843 - 8], outline="#E8A33D", width=6)
-        # 內建字型不支援中文，畫框 + ASCII 動作名即可（測試用）
-        d.text((x + 40, y + 60), label.encode("ascii", "ignore").decode() or "MENU", fill="#8A6D1D")
+        d.rectangle([x + 12, y + 12, x + w - 12, y + _ROW_H - 12], outline="#E8A33D", width=8)
+        text = labels[i]
+        bbox = d.textbbox((0, 0), text, font=font)
+        tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+        d.text((x + (w - tw) / 2 - bbox[0], y + (_ROW_H - th) / 2 - bbox[1]),
+               text, fill="#B5791A", font=font)
     img.save(path)
 
 
