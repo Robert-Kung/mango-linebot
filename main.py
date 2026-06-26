@@ -14,6 +14,15 @@ log = logging.getLogger("mango")
 def create_app(*, settings, dispatcher) -> FastAPI:
     app = FastAPI(title="芒果團購 LINE Bot")
 
+    # 商品圖自託管（公開唯讀），供 Flex hero 以 PUBLIC_BASE_URL/static/... 引用
+    from pathlib import Path as _Path
+
+    from fastapi.staticfiles import StaticFiles
+
+    static_dir = _Path(__file__).resolve().parent / "static"
+    static_dir.mkdir(parents=True, exist_ok=True)
+    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+
     @app.get("/health")
     def health():
         return {"status": "ok"}
@@ -61,10 +70,15 @@ def build_app() -> FastAPI:
 
     orders = OrderService(repo, holder, sheets_sync=sheets_sync)
     payments = PaymentService(repo, settings.bank_info_display, sheets_sync=sheets_sync)
+    from config.product_images import make_image_url_fn
+
+    if settings.public_base_url and not settings.public_base_url.startswith("https://"):
+        log.warning("PUBLIC_BASE_URL 非 https，Flex 商品圖 hero 會被 LINE 拒載，將退純文字。")
     conversation = ConversationService(
         repo, holder, orders, payments,
         profile=line_client.get_display_name,
         contact_info=settings.contact_info,
+        product_image_url=make_image_url_fn(settings.public_base_url),
     )
     dispatcher = Dispatcher(conversation, line_client)
 

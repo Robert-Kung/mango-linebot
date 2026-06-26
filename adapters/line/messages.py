@@ -78,6 +78,46 @@ def grade_quick_reply(spec: str, catalog: Catalog) -> TextMessage:
     return TextMessage(f"請選擇「{spec}」粒數級：", buttons)
 
 
+def _product_bubble(product, image_url: str | None) -> dict:
+    bubble: dict = {"type": "bubble", "size": "kilo"}
+    if image_url:
+        bubble["hero"] = {
+            "type": "image", "url": image_url,
+            "size": "full", "aspectRatio": "1:1", "aspectMode": "cover",
+        }
+    bubble["body"] = {
+        "type": "box", "layout": "vertical", "spacing": "sm",
+        "contents": [
+            {"type": "text", "text": product.grade, "weight": "bold", "size": "xl"},
+            {"type": "text", "text": product.spec, "size": "sm", "color": "#999999"},
+            {"type": "text", "text": f"${product.price}", "weight": "bold",
+             "size": "xl", "color": "#D98324"},
+        ],
+    }
+    bubble["footer"] = {
+        "type": "box", "layout": "vertical",
+        "contents": [{
+            "type": "button", "style": "primary", "color": "#E8A33D",
+            "action": {"type": "postback", "label": "選這個",
+                       "data": pb(act="grade", sku=product.sku),
+                       "displayText": f"選 {product.display_name}"},
+        }],
+    }
+    return bubble
+
+
+def grade_carousel(spec: str, catalog: Catalog, image_url_fn=None) -> FlexMessage | None:
+    """某規格各粒數的 Flex Carousel：有圖出圖、無圖純文字泡泡。空則回 None（由呼叫端退純文字）。"""
+    products = catalog.by_spec(spec)
+    if not products:
+        return None
+    bubbles = [
+        _product_bubble(p, image_url_fn(p.sku) if image_url_fn else None)
+        for p in products
+    ]
+    return FlexMessage(alt_text=f"{spec} 粒數選擇", bubble={"type": "carousel", "contents": bubbles})
+
+
 def qty_quick_reply() -> TextMessage:
     return TextMessage(
         "數量（箱）？可點選或直接輸入數字：",

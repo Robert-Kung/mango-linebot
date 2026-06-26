@@ -49,10 +49,10 @@
 
 ## 7. Phase C — 商品圖片進 Flex
 
-- [ ] 7.1 FastAPI `/static` 路由（StaticFiles，公開唯讀）；`PUBLIC_BASE_URL` 非 https 時啟動告警（Flex hero 會被拒載）
-- [ ] 7.2 商品圖對映設定（SKU/規格 → 圖檔名）；缺圖退純文字
-- [ ] 7.3 價目表/規格選擇改 Flex Carousel（hero 圖指向 PUBLIC_BASE_URL/static）
-- [ ] 7.4 測試：有圖出 Flex、缺圖退純文字不報錯
+- [x] 7.1 FastAPI `/static` 路由（StaticFiles，公開唯讀）；`PUBLIC_BASE_URL` 非 https 時啟動告警（Flex hero 會被拒載）
+- [x] 7.2 商品圖對映設定（SKU/規格 → 圖檔名）；缺圖退純文字
+- [x] 7.3 價目表/規格選擇改 Flex Carousel（hero 圖指向 PUBLIC_BASE_URL/static）
+- [x] 7.4 測試：有圖出 Flex、缺圖退純文字不報錯
 
 ## 8. 驗收
 

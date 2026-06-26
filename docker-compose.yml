@@ -11,6 +11,7 @@ services:
     volumes:
       - ./data:/app/data                       # SQLite 真相來源持久化
       - ./credentials:/app/credentials:ro       # Service Account 金鑰唯讀掛載
+      - ./static:/app/static:ro                 # 商品圖（新增照片放這、重啟即生效，免 rebuild）
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]

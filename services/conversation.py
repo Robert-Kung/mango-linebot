@@ -35,7 +35,7 @@ class ConversationService:
     """下單對話狀態機（模板為主）。回傳 OutgoingMessage 清單，副作用經注入服務。"""
 
     def __init__(self, repo, catalog, order_service, payment_service=None, profile=None,
-                 contact_info=""):
+                 contact_info="", product_image_url=None):
         from services.order_service import _as_holder
 
         self.repo = repo
@@ -44,6 +44,7 @@ class ConversationService:
         self.payments = payment_service
         self.profile = profile  # callable(user_id) -> LINE 顯示名稱；可為 None
         self.contact_info = contact_info
+        self.product_image_url = product_image_url  # callable(sku)->url|None；可為 None
 
     @property
     def catalog(self):
@@ -156,7 +157,11 @@ class ConversationService:
             return [M.spec_quick_reply()]
         draft["pending_spec"] = spec  # 供非預期文字時重新提示粒數
         self.repo.save_session(user_id, SELECT_GRADE, draft)
-        return [M.grade_quick_reply(spec, self.catalog)]
+        # 商品圖卡（有圖出圖、缺圖純文字泡泡）+ Quick Reply 後援
+        carousel = M.grade_carousel(spec, self.catalog, self.product_image_url)
+        if carousel is None:
+            return [M.grade_quick_reply(spec, self.catalog)]
+        return [M.TextMessage(f"請選擇「{spec}」粒數級："), carousel]
 
     def _select_grade(self, user_id: str, sku: str) -> list:
         sess = self.repo.get_session(user_id)
