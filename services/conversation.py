@@ -288,7 +288,11 @@ class ConversationService:
             return [M.TextMessage(f"很抱歉，「{e.display}」已售完/下架，請重新選購 🙏"),
                     M.spec_quick_reply()]
         bank = self.payments.bank_info_display if self.payments else "請洽客服"
-        return [M.success_card(order.order_id, order.total, order.shipping_fee, bank)]
+        msgs = [M.success_card(order.order_id, order.total, order.shipping_fee, bank)]
+        # Flex 內文字無法長按複製 → 帳號另發純文字訊息（可長按複製）
+        if bank and bank != "請洽客服":
+            msgs.append(M.TextMessage(f"💳 匯款帳號（可長按複製）\n{bank}"))
+        return msgs
 
     # ---- 查詢 / 取消 ----
 

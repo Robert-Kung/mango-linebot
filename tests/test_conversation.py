@@ -21,6 +21,8 @@ def test_full_template_order(services):
     token = _drive_to_confirm(conv, repo)
     msgs = conv.handle_postback("U1", pb(act="confirm", token=token))
     assert "成立" in msgs[0].alt_text  # 成功卡（Flex）
+    # 帳號另發純文字（Flex 不可長按複製）→ 可複製
+    assert any(getattr(m, "text", "").find("玉山") >= 0 for m in msgs)
     my = orders.list_for_user("U1")
     assert len(my) == 1
     assert my[0].status == OrderStatus.PENDING_PAYMENT
