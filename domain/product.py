@@ -20,7 +20,8 @@ class Product:
 
 @dataclass(frozen=True)
 class ShippingPolicy:
-    """運費規則：1 箱單一費率，2 箱（含）以上一律 fee_2plus。"""
+    """運費規則：1 箱 fee_by_boxes[1]、2 箱 fee_2plus，3 箱以上以 2 箱一組累加
+    （例：3 箱 = fee_2plus + fee_by_boxes[1]、4 箱 = fee_2plus × 2）。"""
 
     fee_by_boxes: dict[int, int]
     fee_2plus: int
@@ -28,9 +29,7 @@ class ShippingPolicy:
     def fee_for_boxes(self, boxes: int) -> int:
         if boxes <= 0:
             return 0
-        if boxes == 1:
-            return self.fee_by_boxes[1]
-        return self.fee_2plus
+        return (boxes // 2) * self.fee_2plus + (boxes % 2) * self.fee_by_boxes[1]
 
 
 class Catalog:

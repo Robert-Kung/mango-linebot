@@ -74,7 +74,8 @@ def test_shipping_from_settings(seed):
     rows = _rows_from(seed.catalog)
     snap = build_snapshot_from_sheet(rows, {"運費_1箱": "180", "運費_2箱以上": "300"}, seed)
     assert snap.catalog.shipping.fee_for_boxes(1) == 180
-    assert snap.catalog.shipping.fee_for_boxes(3) == 300
+    assert snap.catalog.shipping.fee_for_boxes(2) == 300
+    assert snap.catalog.shipping.fee_for_boxes(3) == 300 + 180
 
 
 def test_holder_atomic_replace(seed):

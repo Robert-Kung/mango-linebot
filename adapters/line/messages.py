@@ -167,7 +167,8 @@ def faq_message(catalog: Catalog) -> TextMessage:
     return TextMessage(
         "🚚 運費說明（宅配，依同一收件地址總箱數）：\n"
         f"・1 箱：${fee1}\n"
-        f"・2 箱（含）以上：一律 ${s.fee_2plus}\n"
+        f"・2 箱：${s.fee_2plus}\n"
+        f"・3 箱以上：每 2 箱 ${s.fee_2plus} 累加（如 3 箱 ${s.fee_for_boxes(3)}、4 箱 ${s.fee_for_boxes(4)}）\n"
         "每個品項數量 1 算 1 箱；多項可併同址計箱。",
         main_menu_buttons(),
     )
@@ -186,7 +187,10 @@ def price_list(catalog: Catalog) -> TextMessage:
         for p in catalog.by_spec(spec):
             lines.append(f"  {p.grade}　${p.price}")
     lines.append("─────────")
-    lines.append("運費（同址）：1箱 $150；2箱以上 $250")
+    s = catalog.shipping
+    lines.append(
+        f"運費（同址）：1箱 ${s.fee_by_boxes[1]}；2箱 ${s.fee_2plus}；3箱以上累加（3箱 ${s.fee_for_boxes(3)}）"
+    )
     return TextMessage("\n".join(lines), [QuickButton("立即下單", pb(act="start"))])
 
 

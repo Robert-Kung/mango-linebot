@@ -6,8 +6,8 @@ services:
     environment:
       TZ: ${TZ:-Asia/Taipei}
     ports:
-      # 對外 APP_PORT → 容器內 8000；Cloudflare 端對映到主機的 APP_PORT
-      - "${APP_PORT:-8000}:8000"
+      # 僅綁 127.0.0.1（M-1 網路面收斂）；cloudflared 同主機連 localhost:APP_PORT，不需對外
+      - "127.0.0.1:${APP_PORT:-8000}:8000"
     volumes:
       - ./data:/app/data                       # SQLite 真相來源持久化
       - ./credentials:/app/credentials:ro       # Service Account 金鑰唯讀掛載
